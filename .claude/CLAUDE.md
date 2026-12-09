@@ -11,7 +11,7 @@ The detailed rules are in `.claude/rules/` and load automatically. The most impo
 | Backend | Java 25, Spring Boot 4.2, Maven (`backend/`) |
 | Database | PostgreSQL, accessed only with Spring `JdbcClient`; migrations with Flyway |
 | Frontend | React 19, TypeScript, Vite, oxlint (`frontend/`) |
-| Local infrastructure | Docker Compose (`backend/compose.yaml`), started by Spring Boot's Docker Compose support |
+| Local infrastructure | Docker Compose (`../docker-compose.yaml`), started by Spring Boot's Docker Compose support |
 | Tests | JUnit 5, Testcontainers (real PostgreSQL), ArchUnit; WireMock later |
 | Later, when a feature needs them | Redis (fraud counters, rate limits), OpenTelemetry, Prometheus, Grafana, Kafka (only after the outbox works) |
 
