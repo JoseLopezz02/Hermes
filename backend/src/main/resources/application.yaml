@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: payment-gateway
+  mvc:
+    problemdetails:
+      # Spring MVC's own errors (bad JSON, wrong method, missing header...) leave as RFC 9457 Problem Details.
+      enabled: true
+  flyway:
+    # A misnamed migration (V1_init.sql, one underscore) fails at startup instead of being skipped silently.
+    validate-migration-naming: true
+  autoconfigure:
+    # Spring Boot would create a default user with a generated password. Nothing here logs in
+    # with a username and password (merchants will use API keys), so don't create it.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
