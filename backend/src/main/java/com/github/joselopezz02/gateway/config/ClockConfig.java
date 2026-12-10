@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
  * use {@code Clock.fixed(...)} to check things like "expires after 7 days".
  */
 @Configuration(proxyBeanMethods = false)
-class ClockConfig {
+public class ClockConfig {
 
 	@Bean
 	Clock clock() {
