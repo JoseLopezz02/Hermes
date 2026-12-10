@@ -13,4 +13,4 @@
 
 - Webhooks sent to merchants are signed with HMAC-SHA256 over a timestamp and the body, in plain Java.
 - Card data protection (tokenization, encryption) lives in the `vault` area.
-- No secrets in the repository. Local values come from environment variables or `../../docker-compose.yaml`, and those are development values only.
+- No secrets in the repository. Local values come from environment variables or `../../docker-compose-dev.yaml`, and those are development values only.

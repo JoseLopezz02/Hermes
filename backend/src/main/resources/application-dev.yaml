@@ -13,3 +13,11 @@ spring:
     compose:
       file:
         - ../docker-compose.yaml
+
+app:
+    domain: "localhost:8080"
+
+# URL from environments
+env:
+  frontend:
+    allowed-origins: http://localhost:5173, http://localhost

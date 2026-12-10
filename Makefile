@@ -1,4 +1,4 @@
-DOCKER_COMPOSE = docker compose -f docker-compose.yaml
+DOCKER_COMPOSE = docker compose -f docker-compose-dev.yaml
 
 .DEFAULT_GOAL := help
 

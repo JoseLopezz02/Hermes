@@ -1,5 +1,6 @@
-package com.github.joselopezz02.gateway.config;
+package com.github.joselopezz02.gateway.config.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -9,10 +10,21 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
 
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
+
+	@Value("${env.frontend.allowed-origins}")
+	private String allowedOrigins;
+
+	private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "DELETE", "PATCH");
+	private static final String API_PATTERN = "/api/**";
 
 	/**
 	 * Merchant API. Stateless: every request proves who it is, no session cookie.
@@ -44,6 +56,23 @@ public class SecurityConfig {
 				.sessionManagement(session ->
 						session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.build();
+	}
+
+	@Bean
+	public CorsConfigurationSource corsConfigurationSource(){
+		CorsConfiguration configuration = new CorsConfiguration();
+		configuration.setAllowedOrigins(getAllowedOrigins());
+		configuration.setAllowedMethods(ALLOWED_METHODS);
+		//configuration.setAllowedHeaders()----> pending to decide
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration(API_PATTERN, configuration);
+
+		return source;
+	}
+
+	private  List<String> getAllowedOrigins() {
+		return List.of(allowedOrigins.split(","));
 	}
 
 }

@@ -29,3 +29,23 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root
+
+  frontend:
+    image: node:24-alpine
+    volumes:
+      - ./frontend:/repo/frontend
+    ports:
+      - '5173:5173'
+
+  redis:
+    image: redis:7
+    container_name: gateway-redis-dev
+    restart: always
+    ports:
+      - "6379:6379"
+
+  kafka:
+    image: apache/kafka:4.4.0
+    ports:
+      - "9092:9092"
+    #ENV keys pending current state of the app does not need kafka to be enabled
