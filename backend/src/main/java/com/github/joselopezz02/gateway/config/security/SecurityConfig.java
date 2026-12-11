@@ -17,25 +17,33 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 
-@Configuration(proxyBeanMethods = false)
+@Configuration
 public class SecurityConfig {
 
-	@Value("${env.frontend.allowed-origins}")
-	private String allowedOrigins;
-
 	private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "DELETE", "PATCH");
-	private static final String API_PATTERN = "/api/**";
+	private static final String API_PATTERN = "/api/v1/**";
+
+	private final List<String> allowedOrigins;
+
+	/**
+	 * Spring converts the comma-separated property to a list and trims each entry,
+	 * so "http://localhost:5173, http://localhost" gives two clean origins.
+	 */
+	public SecurityConfig(@Value("${env.frontend.allowed-origins}") List<String> allowedOrigins) {
+		this.allowedOrigins = List.copyOf(allowedOrigins);
+	}
 
 	/**
 	 * Merchant API. Stateless: every request proves who it is, no session cookie.
 	 * CSRF is off because there is no cookie for a browser to send by itself.
-	 * Until the API key filter exists, every /v1 request gets 401.
+	 * Until the API key filter exists, every /api/v1 request gets 401.
 	 */
 	@Bean
 	@Order(1)
-	SecurityFilterChain merchantApi(HttpSecurity http) throws Exception {
+	SecurityFilterChain merchantApi(HttpSecurity http) {
 		return http
-				.securityMatcher("/v1/**")
+				.cors(cors -> cors.configurationSource(corsConfigurationSource()))
+				.securityMatcher(API_PATTERN)
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.sessionManagement(session ->
 						session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -61,7 +69,7 @@ public class SecurityConfig {
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource(){
 		CorsConfiguration configuration = new CorsConfiguration();
-		configuration.setAllowedOrigins(getAllowedOrigins());
+		configuration.setAllowedOrigins(allowedOrigins);
 		configuration.setAllowedMethods(ALLOWED_METHODS);
 		//configuration.setAllowedHeaders()----> pending to decide
 
@@ -69,10 +77,6 @@ public class SecurityConfig {
 		source.registerCorsConfiguration(API_PATTERN, configuration);
 
 		return source;
-	}
-
-	private  List<String> getAllowedOrigins() {
-		return List.of(allowedOrigins.split(","));
 	}
 
 }

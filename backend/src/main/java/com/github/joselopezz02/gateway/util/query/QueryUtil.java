@@ -14,7 +14,7 @@ import java.util.Map;
 public class QueryUtil {
 
 
-    private static final String APP_PACKAGE = "com.liftsync";
+    private static final String APP_PACKAGE = "com.github.joselopezz02";
 
     /** Longest statement printed in the report; anything beyond this is elided. */
     private static final int SQL_PRINT_LIMIT = 1000;

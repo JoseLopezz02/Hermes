@@ -9,7 +9,7 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
-	// Same version as compose.yaml, so tests run against the database you develop on.
+	// Same version as docker-compose-dev.yaml, so tests run against the database you develop on.
 	@Bean
 	@ServiceConnection
 	PostgreSQLContainer postgresContainer() {

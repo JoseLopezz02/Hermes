@@ -1,15 +1,12 @@
 package com.github.joselopezz02.gateway.config;
 
 import com.github.joselopezz02.gateway.config.i18n.MessageResolver;
-import com.github.joselopezz02.gateway.dto.response.ErrorDTO;
-import com.github.joselopezz02.gateway.dto.response.MessageListDTO;
+import com.github.joselopezz02.gateway.payment.adapter.web.response.ErrorResponse;
+import com.github.joselopezz02.gateway.payment.adapter.web.response.MessageListResponse;
 import com.github.joselopezz02.gateway.exception.ApiException;
 import com.github.joselopezz02.gateway.exception.MessageListException;
-import com.github.joselopezz02.gateway.payment.LogReason;
-import com.github.joselopezz02.gateway.payment.SystemLogService;
+import com.github.joselopezz02.gateway.payment.domain.SystemLogService;
 import org.apache.catalina.connector.ClientAbortException;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -40,14 +37,14 @@ public class GlobalExceptionHandler {
      * mapped here instead of needing one handler each.
      */
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ErrorDTO> handleApiException(ApiException ex) {
+    public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
         return buildError(ex.getStatus(), ex.getMessage());
     }
 
     @ExceptionHandler(MessageListException.class)
-    public ResponseEntity<MessageListDTO> handleMessageList(MessageListException ex) {
+    public ResponseEntity<MessageListResponse> handleMessageList(MessageListException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new MessageListDTO(ex.messages()));
+                .body(new MessageListResponse(ex.messages()));
     }
 
 
@@ -56,7 +53,7 @@ public class GlobalExceptionHandler {
      * (application code now throws {@link ApiException} subclasses instead).
      */
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<ErrorDTO> handleResponseStatus(ResponseStatusException ex) {
+    public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
         String message = ex.getReason() != null ? ex.getReason() : "Request failed";
         return buildError(ex.getStatusCode(), message);
     }
@@ -68,7 +65,7 @@ public class GlobalExceptionHandler {
      * through to the generic 500 catch-all.
      */
     @ExceptionHandler(EmptyResultDataAccessException.class)
-    public ResponseEntity<ErrorDTO> handleEntityNotFound(EmptyResultDataAccessException ex) {
+    public ResponseEntity<ErrorResponse> handleEntityNotFound(EmptyResultDataAccessException ex) {
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
@@ -114,19 +111,19 @@ public class GlobalExceptionHandler {
      * already rolled back by now - the log row lands on its own one.
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorDTO> handleUnexpected(Exception ex) {
+    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         return ResponseEntity.internalServerError().body(unexpectedError(ex));
     }
 
-    private ErrorDTO unexpectedError(Exception ex) {
+    private ErrorResponse unexpectedError(Exception ex) {
         // temporary commented
         //systemLogService.error(LogReason.UNHANDLED_EXCEPTION, GlobalExceptionHandler.class, "Unhandled exception", ex);
-        return new ErrorDTO(messageResolver.getMessage("error.internal"));
+        return new ErrorResponse(messageResolver.getMessage("error.internal"));
     }
 
-    private ResponseEntity<ErrorDTO> buildError(HttpStatusCode status, String message) {
+    private ResponseEntity<ErrorResponse> buildError(HttpStatusCode status, String message) {
         return ResponseEntity.status(status)
-                .body(new ErrorDTO(message));
+                .body(new ErrorResponse(message));
     }
 
     @ExceptionHandler(ClientAbortException.class)

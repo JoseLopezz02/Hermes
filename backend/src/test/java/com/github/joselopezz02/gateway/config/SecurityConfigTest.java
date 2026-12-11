@@ -8,12 +8,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import com.github.joselopezz02.gateway.TestcontainersConfiguration;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("dev")
 @Import(TestcontainersConfiguration.class)
 class SecurityConfigTest {
 
@@ -30,7 +32,7 @@ class SecurityConfigTest {
 
 	@Test
 	void merchantApiNeedsAuthentication() {
-		assertThat(mvc.post().uri("/v1/payments")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.post().uri("/api/v1/payments")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test

@@ -8,17 +8,22 @@ services:
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
-      - postgres:/var/lib/postgres
+      - postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "postgresql", "ping", "-h", "localhost"]
+      test: ["CMD", "pg_isready", "-U", "root", "-d", "gateway"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 15s
 
 
+  # backend and frontend have nothing to run yet (no jar, no npm command). The "app" profile keeps
+  # them out of a plain `docker compose up` and out of Spring Boot's Compose support, which starts
+  # every service without a profile next to the app on your Mac (and backend would take port 8080).
+  # Start them on purpose with: docker compose -f docker-compose-dev.yaml --profile app up
   backend:
     image: eclipse-temurin:25-jdk
+    profiles: ["app"]
 
     depends_on:
       postgres:
@@ -29,9 +34,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root
+      SPRING_PROFILES_ACTIVE: dev
 
   frontend:
     image: node:24-alpine
+    profiles: ["app"]
     volumes:
       - ./frontend:/repo/frontend
     ports:
@@ -49,3 +56,6 @@ services:
     ports:
       - "9092:9092"
     #ENV keys pending current state of the app does not need kafka to be enabled
+
+volumes:
+  postgres:

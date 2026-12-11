@@ -12,7 +12,7 @@ spring:
   docker:
     compose:
       file:
-        - ../docker-compose.yaml
+        - ../docker-compose-dev.yaml
 
 app:
     domain: "localhost:8080"

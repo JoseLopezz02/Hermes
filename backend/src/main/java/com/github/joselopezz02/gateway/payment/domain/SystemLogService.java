@@ -1,15 +1,7 @@
-package com.github.joselopezz02.gateway.payment;
+package com.github.joselopezz02.gateway.payment.domain;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.helpers.FormattingTuple;
-import org.slf4j.helpers.MessageFormatter;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.io.PrintWriter;
-import java.io.StringWriter;
 
 /**
  * Single entry point for warnings and errors: prints the line to stdout exactly
