@@ -1,4 +1,4 @@
-package com.github.joselopezz02.gateway.payment.domain;
+package com.github.joselopezz02.gateway.logging;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

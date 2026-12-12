@@ -17,6 +17,15 @@ spring:
 app:
     domain: "localhost:8080"
 
+    rate-limit:
+      requests: 30
+      window: 1s
+
+    cache:
+      key-version: 1
+      enabled: true # for temporal testing enable it
+
+
 # URL from environments
 env:
   frontend:

@@ -1,9 +1,10 @@
 # Testing rules
 
-- JUnit 5. Integration tests use a real PostgreSQL through Testcontainers (`TestcontainersConfiguration`). No H2 or other in-memory database.
+- JUnit 6 (Jupiter 6.1.3, same `org.junit.jupiter.api` packages as JUnit 5). Integration tests use a real PostgreSQL through Testcontainers (`TestcontainersConfiguration`). No H2 or other in-memory database.
 - Domain tests are plain unit tests, without a Spring context.
 - Every failure the system handles has a test that proves it, and a line in the README's failure catalogue: the failure, how the system handles it, and the test's name.
-- Money paths get concurrency tests: two or more threads doing the same thing at the same time (double refund, double capture, the same idempotency key twice).
+- Money paths get concurrency tests: two or more threads doing the same thing at the same time (double refund, double capture, the same idempotency key twice). The rate limiter gets them too (`security.md`).
+- The load test and its targets are in `performance.md`.
 - Failure tests use the simulated acquirers' failure modes: timeout after sending, slow answer, duplicate answer, decline, unknown outcome.
 - `ArchitectureTest` (ArchUnit) keeps `domain/` free of Spring.
 - WireMock for acquirer calls once acquirers talk HTTP.

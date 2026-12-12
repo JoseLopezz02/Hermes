@@ -5,7 +5,7 @@ import com.github.joselopezz02.gateway.payment.adapter.web.response.ErrorRespons
 import com.github.joselopezz02.gateway.payment.adapter.web.response.MessageListResponse;
 import com.github.joselopezz02.gateway.exception.ApiException;
 import com.github.joselopezz02.gateway.exception.MessageListException;
-import com.github.joselopezz02.gateway.payment.domain.SystemLogService;
+import com.github.joselopezz02.gateway.logging.SystemLogService;
 import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
