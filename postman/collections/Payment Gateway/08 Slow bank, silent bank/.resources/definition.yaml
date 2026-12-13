@@ -1,0 +1,4 @@
+$kind: collection
+name: 08 Slow bank, silent bank
+description: 'A slow answer is still an answer. No answer is an unknown outcome: the bank may have approved it.'
+order: 8000

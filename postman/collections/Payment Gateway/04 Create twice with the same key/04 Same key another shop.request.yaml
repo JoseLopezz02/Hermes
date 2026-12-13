@@ -1,0 +1,31 @@
+$kind: http-request
+name: Same key, another shop → its own payment
+description: A key belongs to one shop. Two shops may choose the same one by chance.
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 4000
+headers:
+  - key: Idempotency-Key
+    value: '{{idempotencyKey}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{otherShopApiKey}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("201, a different payment", () => {
+          pm.response.to.have.status(201);
+          pm.expect(pm.response.json().id).to.not.eql(pm.collectionVariables.get("paymentId"));
+      });

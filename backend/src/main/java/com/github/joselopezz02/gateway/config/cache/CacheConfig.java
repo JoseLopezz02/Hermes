@@ -66,15 +66,15 @@ public class CacheConfig implements CachingConfigurer {
     }
 
 
-  /*  @Override
+    @Override
     public CacheErrorHandler errorHandler() { // Do not throw cache Exception
-        return new com.config.cache.CacheErrorHandler(systemLogService);
+        return new CacheErrorHandler(systemLogService);
     }
 
     private Map<String, RedisCacheConfiguration> buildPerCacheConfigurations() {
         Map<String, RedisCacheConfiguration> configs = new HashMap<>();
 
-        for (CacheSpec<?> spec : Caches.all()) {
+        for (CacheTyper<?> spec : Caches.all()) {
             JacksonJsonRedisSerializer<?> serializer =
                     new JacksonJsonRedisSerializer<>(cacheObjectMapper, spec.javaType());
             configs.put(spec.name(), baseConfiguration(resolveTtl(spec.name()), serializer));
@@ -82,7 +82,6 @@ public class CacheConfig implements CachingConfigurer {
 
         return configs;
     }
-*/
 
     private Duration resolveTtl(String cacheName) {
         Duration ttl = cacheTtlProperties.getEntries().get(cacheName);

@@ -1,0 +1,4 @@
+$kind: collection
+name: 10 Retry with the same key
+description: 'A retry is not a second capture: the same key gets the same success again, and the money moves once. Compare with "Capture again" in folder 9, which uses a new key.'
+order: 10000

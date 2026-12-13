@@ -1,0 +1,4 @@
+$kind: collection
+name: 11 Payment of another shop
+description: Shop B knows the id of a payment of shop A. It must not be able to do anything with it. A 404 is better than a 403, because it does not confirm that the id exists.
+order: 11000

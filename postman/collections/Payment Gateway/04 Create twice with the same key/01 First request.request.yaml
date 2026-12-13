@@ -1,0 +1,31 @@
+$kind: http-request
+name: First request → CREATED
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 1000
+headers:
+  - key: Idempotency-Key
+    value: '{{idempotencyKey}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: pm.collectionVariables.set("idempotencyKey", pm.variables.replaceIn("{{$guid}}"));
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("201, status CREATED", () => {
+          pm.response.to.have.status(201);
+          pm.expect(pm.response.json().status).to.eql("CREATED");
+      });
+
+      // The next requests in this folder act on this payment
+      pm.collectionVariables.set("paymentId", pm.response.code === 201 ? pm.response.json().id : "not-created");

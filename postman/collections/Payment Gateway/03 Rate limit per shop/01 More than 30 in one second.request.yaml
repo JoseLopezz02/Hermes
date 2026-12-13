@@ -1,0 +1,48 @@
+$kind: http-request
+name: More than 30 in one second → 429
+description: Shop B sends 40 calls in the pre-request script, then this one.
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 1000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{otherShopApiKey}}'
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // 40 calls at once, over the limit of 30 a second (app.rate-limit in application-dev.yaml).
+      // Amount 0 is refused, so these calls count for the limit but save nothing.
+      for (let i = 0; i < 40; i++) {
+          pm.sendRequest({
+              url: pm.environment.get("baseUrl") + "/api/v1/payment",
+              method: "POST",
+              header: {
+                  "Authorization": "Bearer " + pm.environment.get("otherShopApiKey"),
+                  "Idempotency-Key": pm.variables.replaceIn("{{$guid}}"),
+                  "Content-Type": "application/json"
+              },
+              body: { mode: "raw", raw: JSON.stringify({ amount: 0, currency: "EUR" }) }
+          }, () => {});
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("429, try again in 1 second", () => {
+          pm.response.to.have.status(429);
+          pm.expect(pm.response.headers.get("Retry-After")).to.eql("1");
+      });

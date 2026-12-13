@@ -1,0 +1,23 @@
+$kind: http-request
+name: Unknown payment → 404
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{$guid}}/authorize'
+order: 9000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardApproved}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Answers 404", () => {
+          pm.response.to.have.status(404);
+      });

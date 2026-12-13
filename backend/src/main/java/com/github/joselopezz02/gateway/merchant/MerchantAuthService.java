@@ -1,13 +1,10 @@
 package com.github.joselopezz02.gateway.merchant;
 
 import com.github.joselopezz02.gateway.merchant.adapter.db.MerchantRepository;
+import com.github.joselopezz02.gateway.util.HashUtil;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,13 +39,6 @@ public class MerchantAuthService {
 
 
     public static String hashApiKey(String apiKey) {
-        try {
-
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(apiKey.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is missing from this JVM", e);
-        }
+        return HashUtil.sha256(apiKey);
     }
 }

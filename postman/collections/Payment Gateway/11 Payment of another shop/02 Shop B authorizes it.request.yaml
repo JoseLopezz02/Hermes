@@ -1,0 +1,28 @@
+$kind: http-request
+name: Shop B authorizes it → 404 or 403
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/authorize'
+order: 2000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardApproved}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{otherShopApiKey}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Shop B can't touch it", () => {
+          pm.expect(pm.response.code).to.be.oneOf([403, 404]);
+      });

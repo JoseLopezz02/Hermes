@@ -1,0 +1,27 @@
+$kind: http-request
+name: Error text in Spanish → 400
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 6000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+  - key: Accept-Language
+    value: es
+body:
+  type: json
+  content: |-
+    {
+      "amount": 0,
+      "currency": "EUR"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("400, in Spanish", () => {
+          pm.response.to.have.status(400);
+          pm.expect(pm.response.text()).to.include("El pago no es válido");
+      });

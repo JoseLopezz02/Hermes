@@ -1,0 +1,4 @@
+$kind: collection
+name: 03 Rate limit per shop
+description: One shop at its limit gets a 429, and the others notice nothing.
+order: 3000

@@ -1,0 +1,25 @@
+$kind: http-request
+name: Answer after 3 s → AUTHORIZED
+description: While this waits, look at the payment in the database (query in the collection description). The intent must be saved already, before the bank answers.
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/authorize'
+order: 2000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardSlow}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status AUTHORIZED", () => {
+          pm.response.to.be.success;
+          pm.expect(pm.response.json().status).to.eql("AUTHORIZED");
+      });

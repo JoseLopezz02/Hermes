@@ -14,7 +14,7 @@ Checked on 2026-12-11 against `./mvnw dependency:list`, the jars in `~/.m2`, and
 | Tests | JUnit Jupiter 6.1.3, AssertJ 3.27.7, Mockito 5.24.0, Awaitility 4.3.0, Testcontainers 2.0.5, ArchUnit 1.5.1 |
 | Other | Micrometer 1.18.0, Logback 1.6.6, SLF4J 2.0.20, JSpecify 1.0.1, Lettuce 7.8.0, kafka-clients 4.4.0 |
 
-Redis, cache and kafka-clients are in the build, but no code uses them yet (see Open decisions in `CLAUDE.md`).
+Redis, cache and kafka-clients are in the build. `config/cache/CacheConfig` (started by José on 2026-12-12) sets up a Redis cache manager, but no method is cached yet; nothing uses kafka-clients (see Open decisions in `CLAUDE.md`).
 
 ## What changed from older versions
 

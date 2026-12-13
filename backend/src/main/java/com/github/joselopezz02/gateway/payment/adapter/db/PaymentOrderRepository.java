@@ -1,5 +1,6 @@
 package com.github.joselopezz02.gateway.payment.adapter.db;
 
+import com.github.joselopezz02.gateway.payment.domain.IdempotencyKey;
 import com.github.joselopezz02.gateway.payment.domain.PaymentOrderModel;
 import com.github.joselopezz02.gateway.payment.domain.PaymentOrderStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -44,5 +45,56 @@ public class PaymentOrderRepository {
                 .param("paymentId", paymentId)
                 .param("status", status.name())
                 .update();
+    }
+
+    public int saveIdempotencyKey(UUID merchantId, String idempotencyKey, String requestHash) {
+        return jdbcClient.sql("""
+                INSERT INTO idempotency_key (merchant_id, key, request_hash)
+                    values (:merchant_id, :key, :request_hash)
+                ON CONFLICT DO NOTHING
+            """)
+                .param("merchant_id", merchantId)
+                .param("key", idempotencyKey)
+                .param("request_hash", requestHash)
+                .update();
+    }
+
+    public void savePaymentOfKey(UUID merchantId, String idempotencyKey, UUID paymentId) {
+        jdbcClient.sql("""
+                    UPDATE idempotency_key
+                        SET payment_id = :paymentId
+                    WHERE merchant_id = :merchantId
+                      AND key = :key
+                """)
+                .param("paymentId", paymentId)
+                .param("merchantId", merchantId)
+                .param("key", idempotencyKey)
+                .update();
+    }
+
+    public IdempotencyKey findIdempotencyKey(UUID merchantId, String idempotencyKey) {
+        return jdbcClient.sql("""
+                    SELECT request_hash, payment_id
+                        FROM idempotency_key
+                    WHERE merchant_id = :merchantId
+                      AND key = :key
+                """)
+                .param("merchantId", merchantId)
+                .param("key", idempotencyKey)
+                .query(IdempotencyKey.class)
+                .single();
+    }
+
+    public PaymentOrderModel findPaymentOrder(UUID merchantId, UUID paymentId) {
+        return jdbcClient.sql("""
+                    SELECT id, merchant_id, amount, currency, status, created_at
+                        FROM payment_order
+                    WHERE id = :paymentId
+                      AND merchant_id = :merchantId
+                """)
+                .param("paymentId", paymentId)
+                .param("merchantId", merchantId)
+                .query(PaymentOrderModel.class)
+                .single();
     }
 }

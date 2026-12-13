@@ -3,10 +3,20 @@ package com.github.joselopezz02.gateway.payment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.github.joselopezz02.gateway.TestcontainersConfiguration;
 import com.github.joselopezz02.gateway.merchant.MerchantAuthService;
@@ -35,6 +46,10 @@ import com.github.joselopezz02.gateway.payment.application.PaymentOrderService;
 @ActiveProfiles("dev")
 @Import(TestcontainersConfiguration.class)
 class CreatePaymentTest {
+
+	private static final String HUNDRED_EUROS = """
+			{"amount": 10000, "currency": "EUR"}
+			""";
 
 	private final MockMvcTester mvc;
 	private final JdbcClient jdbcClient;
@@ -92,8 +107,12 @@ class CreatePaymentTest {
 		doThrow(new DataIntegrityViolationException("Simulated: the event can't be saved"))
 				.when(paymentOrderRepository).savePaymentEvent(any(), any());
 
-		assertThatThrownBy(() -> paymentOrderService.createPaymentOrder(merchantId, 10000, "EUR"))
-				.isInstanceOf(DataIntegrityViolationException.class);
+		assertThatThrownBy(() -> paymentOrderService.createPaymentOrder(
+				merchantId,
+				10000,
+				"EUR",
+				"key-has-test")
+		).isInstanceOf(DataIntegrityViolationException.class);
 
 		assertThat(savedPayments()).isEmpty();
 	}
@@ -125,12 +144,139 @@ class CreatePaymentTest {
 		assertThat(savedPayments()).isEmpty();
 	}
 
+	@Test
+	void aRetryWithTheSameKeyGetsTheFirstPayment() {
+		createPayment("order-1", HUNDRED_EUROS);
+		// The same request, even with its fields in another order
+		MvcTestResult retry = createPayment("order-1", """
+				{"currency": "EUR", "amount": 10000}
+				""");
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(savedPayments()).singleElement().satisfies(payment -> {
+			assertThat(retry).bodyJson().extractingPath("$.id").isEqualTo(payment.id().toString());
+			assertThat(eventStatuses(payment.id())).containsExactly("CREATED");
+		});
+	}
+
+	@Test
+	void aRetryReadsTheFirstPaymentAfterTheTransactionEnds() {
+		// A cache can answer this read. Inside the transaction, a cache that doesn't answer would keep
+		// the database connection, and a few retries would leave none for the other shops
+		AtomicBoolean insideTransaction = new AtomicBoolean(true);
+		doAnswer(call -> {
+			insideTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+			return call.callRealMethod();
+		}).when(paymentOrderRepository).findPaymentOrder(any(), any());
+
+		createPayment("order-1", HUNDRED_EUROS);
+		createPayment("order-1", HUNDRED_EUROS);
+
+		assertThat(insideTransaction).isFalse();
+	}
+
+	@Test
+	void aKeyReusedForAnotherRequestGets422AndSavesNothing() {
+		createPayment("order-1", HUNDRED_EUROS);
+
+		assertThat(createPayment("order-1", """
+				{"amount": 99900, "currency": "EUR"}
+				""")).as("another amount").hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(createPayment("order-1", """
+				{"amount": 10000, "currency": "USD"}
+				""")).as("another currency").hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+
+		assertThat(savedPayments()).singleElement().satisfies(payment -> {
+			assertThat(payment.amount()).isEqualTo(10000);
+			assertThat(payment.currency()).isEqualTo("EUR");
+		});
+	}
+
+	@Test
+	void requestsWithTheSameKeyAtTheSameTimeCreateOnePayment() throws Exception {
+		int requests = 8;
+		int rounds = 20;
+		CyclicBarrier allAtOnce = new CyclicBarrier(requests);
+
+		try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+			for (int round = 0; round < rounds; round++) {
+				String key = "order-" + round;
+				// Straight to the service: over HTTP, the rate limit would refuse most of them
+				Callable<UUID> request = () -> {
+					allAtOnce.await();
+					return paymentOrderService.createPaymentOrder(merchantId, 10000, "EUR", key).id();
+				};
+
+				Set<UUID> paymentIds = new HashSet<>();
+				for (Future<UUID> answer : pool.invokeAll(Collections.nCopies(requests, request))) {
+					paymentIds.add(answer.get());
+				}
+				assertThat(paymentIds).as("payments for %s", key).hasSize(1);
+			}
+		}
+
+		assertThat(savedPayments()).hasSize(rounds);
+	}
+
+	@Test
+	void ifTheFirstRequestFailsItsKeyIsFreeAgain() {
+		doThrow(new DataIntegrityViolationException("Simulated: the event can't be saved"))
+				.doCallRealMethod()
+				.when(paymentOrderRepository).savePaymentEvent(any(), any());
+
+		assertThatThrownBy(() -> paymentOrderService.createPaymentOrder(merchantId, 10000, "EUR", "order-1"))
+				.isInstanceOf(DataIntegrityViolationException.class);
+		MvcTestResult retry = createPayment("order-1", HUNDRED_EUROS);
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(savedPayments()).hasSize(1);
+	}
+
+	@Test
+	void aRefusedPaymentDoesNotUseUpItsKey() {
+		assertThat(createPayment("order-1", """
+				{"amount": 0, "currency": "EUR"}
+				""")).hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(createPayment("order-1", HUNDRED_EUROS)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void twoShopsCanUseTheSameKey() {
+		createPayment("order-1", HUNDRED_EUROS);
+		UUID paymentOfTheFirstShop = savedPayments().getFirst().id();
+
+		newMerchant();
+		MvcTestResult secondShop = createPayment("order-1", HUNDRED_EUROS);
+
+		assertThat(secondShop).hasStatus(HttpStatus.CREATED);
+		assertThat(secondShop).bodyJson().extractingPath("$.id").isNotEqualTo(paymentOfTheFirstShop.toString());
+	}
+
+	@Test
+	void aMissingOrInvalidKeyGets400AndSavesNothing() {
+		assertThat(createPayment(null, HUNDRED_EUROS)).as("no header").hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(createPayment("", HUNDRED_EUROS)).as("empty").hasStatus(HttpStatus.BAD_REQUEST);
+		// 256 characters must not reach the database: the column holds 255, and its error would be a 500
+		assertThat(createPayment("k".repeat(256), HUNDRED_EUROS)).as("too long").hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(savedPayments()).isEmpty();
+	}
+
+	/** A new payment: each call has its own key. */
 	private MvcTestResult createPayment(String json) {
-		return mvc.post().uri("/api/v1/payment")
+		return createPayment(UUID.randomUUID().toString(), json);
+	}
+
+	private MvcTestResult createPayment(String idempotencyKey, String json) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.post().uri("/api/v1/payment")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(json)
-				.exchange();
+				.content(json);
+		if (idempotencyKey != null) {
+			request.header("Idempotency-Key", idempotencyKey);
+		}
+		return request.exchange();
 	}
 
 	private List<SavedPayment> savedPayments() {

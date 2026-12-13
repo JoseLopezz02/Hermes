@@ -1,0 +1,29 @@
+$kind: http-request
+name: Unknown API key → 401
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 3000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: a_key_nobody_has
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Answers 401", () => {
+          pm.response.to.have.status(401);
+      });

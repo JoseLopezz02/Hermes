@@ -1,0 +1,4 @@
+$kind: collection
+name: 02 Create a payment
+description: 'What a shop may ask for. Amounts are whole minor units: €100.00 is 10000.'
+order: 2000

@@ -1,0 +1,17 @@
+$kind: http-request
+name: Same refund, same key → REFUNDED
+description: The history in the database must show CAPTURED once and REFUNDED once.
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/refund'
+order: 6000
+headers:
+  - key: Idempotency-Key
+    value: '{{idempotencyKey}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status REFUNDED", () => {
+          pm.response.to.be.success;
+          pm.expect(pm.response.json().status).to.eql("REFUNDED");
+      });

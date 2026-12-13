@@ -1,0 +1,4 @@
+$kind: collection
+name: 04 Create twice with the same key
+description: A shop that gets no answer sends the request again. It must not end up with two payments.
+order: 4000

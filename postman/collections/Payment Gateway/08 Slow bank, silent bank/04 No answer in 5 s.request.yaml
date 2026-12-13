@@ -1,0 +1,25 @@
+$kind: http-request
+name: No answer in 5 s → unknown
+description: FAILED would tell the shop to charge again. If the bank did approve the first one, the shopper pays twice.
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/authorize'
+order: 4000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardNoAnswer}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Unknown: not AUTHORIZED, and not FAILED either", () => {
+          pm.expect(pm.response.code).to.be.oneOf([200, 202, 504]);
+          pm.expect(pm.response.json().status).to.not.be.oneOf(["AUTHORIZED", "FAILED", "DECLINED"]);
+      });

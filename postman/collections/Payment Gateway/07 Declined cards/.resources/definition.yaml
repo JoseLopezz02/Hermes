@@ -1,0 +1,4 @@
+$kind: collection
+name: 07 Declined cards
+description: The bank says no. That is a normal answer, not a server error, and nothing can be captured afterwards.
+order: 7000

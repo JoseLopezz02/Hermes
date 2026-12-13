@@ -21,6 +21,12 @@ app:
       requests: 30
       window: 1s
 
+    acquirer:
+      provider: simulated # which bank answers; without this line there is no bank
+      timeout: 5s # how long the gateway waits for the bank, whichever it is
+      simulated:
+        slow-answer: 3s # the slow test card; must be shorter than the timeout
+
     cache:
       key-version: 1
       enabled: true # for temporal testing enable it

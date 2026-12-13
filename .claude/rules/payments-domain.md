@@ -2,9 +2,9 @@
 
 ## Simulation boundaries
 
-- No real money, no real card data, no connection to a real bank or provider. Use public test card numbers only.
+- No real money, no real card data, no connection to a live bank or provider. Use public test card numbers only. A provider's public test environment is allowed later, as another `Acquirer` adapter (José, 2026-12-12); its keys come from environment variables.
 - Nothing from any employer or real payment provider: no code, no private documentation, no data. Public documentation only.
-- Never log a full card number or a CVV, even a test one. Show at most the last 4 digits. Never store the CVV.
+- Never log a full card number or a CVV, even a test one. Show at most the last 4 digits. Never store the CVV. A record that holds a card number overrides `toString()`, as `AuthorizationRequest` does.
 
 ## Money
 

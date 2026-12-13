@@ -1,0 +1,4 @@
+$kind: collection
+name: 09 Moves in the wrong order
+description: One payment goes through its whole life, with a forbidden call at every stage. The allowed moves in between prove that a refused call changed nothing.
+order: 9000

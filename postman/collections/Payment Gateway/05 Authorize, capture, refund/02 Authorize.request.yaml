@@ -1,0 +1,29 @@
+$kind: http-request
+name: Authorize → AUTHORIZED
+description: The bank holds the money on the card. Nothing is charged yet.
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/authorize'
+order: 2000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardApproved}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status AUTHORIZED", () => {
+          pm.response.to.be.success;
+          pm.expect(pm.response.json().status).to.eql("AUTHORIZED");
+      });
+
+      pm.test("The full card number never comes back", () => {
+          pm.expect(pm.response.text()).to.not.include(pm.environment.get("cardApproved"));
+      });

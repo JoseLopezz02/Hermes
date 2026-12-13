@@ -1,0 +1,20 @@
+$kind: http-request
+name: Shop B captures it → 404 or 403
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/capture'
+order: 4000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{otherShopApiKey}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Shop B can't touch it", () => {
+          pm.expect(pm.response.code).to.be.oneOf([403, 404]);
+      });

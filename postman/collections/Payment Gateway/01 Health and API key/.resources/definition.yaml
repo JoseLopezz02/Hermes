@@ -1,0 +1,4 @@
+$kind: collection
+name: 01 Health and API key
+description: Who may call the gateway. Every refusal here is a 401, before any payment code runs.
+order: 1000

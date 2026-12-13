@@ -1,0 +1,25 @@
+$kind: http-request
+name: 19.99 instead of 1999 → 400
+description: €19.99 is 1999. If the decimals are dropped, the payment is saved as 19, which is €0.19.
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 7000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 19.99,
+      "currency": "EUR"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Answers 400", () => {
+          pm.response.to.have.status(400);
+      });

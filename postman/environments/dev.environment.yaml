@@ -1,0 +1,20 @@
+name: dev
+values:
+  - key: baseUrl
+    value: http://localhost:8080
+  - key: apiKey
+    value: dev_key_shop_a
+  - key: otherShopApiKey
+    value: dev_key_shop_b
+  - key: inactiveShopApiKey
+    value: dev_key_shop_c
+  - key: cardApproved
+    value: '4242424242424242'
+  - key: cardDeclined
+    value: '4000000000000002'
+  - key: cardNoFunds
+    value: '4000000000009995'
+  - key: cardSlow
+    value: '4000000000050007'
+  - key: cardNoAnswer
+    value: '4000000000090003'

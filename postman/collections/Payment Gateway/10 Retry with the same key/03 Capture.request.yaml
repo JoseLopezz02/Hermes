@@ -1,0 +1,19 @@
+$kind: http-request
+name: Capture → CAPTURED
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/capture'
+order: 3000
+headers:
+  - key: Idempotency-Key
+    value: '{{idempotencyKey}}'
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: pm.collectionVariables.set("idempotencyKey", pm.variables.replaceIn("{{$guid}}"));
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status CAPTURED", () => {
+          pm.response.to.be.success;
+          pm.expect(pm.response.json().status).to.eql("CAPTURED");
+      });

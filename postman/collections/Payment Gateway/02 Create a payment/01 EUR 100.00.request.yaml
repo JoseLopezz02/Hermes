@@ -1,0 +1,30 @@
+$kind: http-request
+name: €100.00 → CREATED
+description: 'A 401 here means the test shops are missing: run `postman/dev-merchants.sql` (see the collection description).'
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 1000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("201, with the payment", () => {
+          pm.response.to.have.status(201);
+          const payment = pm.response.json();
+          pm.expect(payment.id).to.be.a("string");
+          pm.expect(payment.status).to.eql("CREATED");
+          pm.expect(payment.amount).to.eql(10000);
+          pm.expect(payment.currency).to.eql("EUR");
+      });

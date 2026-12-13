@@ -1,0 +1,17 @@
+$kind: http-request
+name: Capture → CAPTURED
+description: The shop takes the held money.
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/capture'
+order: 3000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status CAPTURED", () => {
+          pm.response.to.be.success;
+          pm.expect(pm.response.json().status).to.eql("CAPTURED");
+      });

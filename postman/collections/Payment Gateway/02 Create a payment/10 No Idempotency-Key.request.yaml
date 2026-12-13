@@ -1,0 +1,22 @@
+$kind: http-request
+name: No Idempotency-Key → 400
+method: POST
+url: '{{baseUrl}}/api/v1/payment'
+order: 10000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000,
+      "currency": "EUR"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Answers 400", () => {
+          pm.response.to.have.status(400);
+      });

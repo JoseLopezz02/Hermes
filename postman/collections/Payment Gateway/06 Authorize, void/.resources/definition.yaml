@@ -1,0 +1,4 @@
+$kind: collection
+name: 06 Authorize, void
+description: The shop changes its mind before charging. The hold is released.
+order: 6000

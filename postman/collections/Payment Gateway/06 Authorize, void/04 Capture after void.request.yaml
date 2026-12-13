@@ -1,0 +1,16 @@
+$kind: http-request
+name: Capture after void → refused
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/capture'
+order: 4000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Refused: not allowed in its current status", () => {
+          // Any of these three is fine. A 404 or a 500 is not: the endpoint is missing, or it broke
+          pm.expect(pm.response.code).to.be.oneOf([400, 409, 422]);
+      });

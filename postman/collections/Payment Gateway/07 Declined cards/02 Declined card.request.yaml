@@ -1,0 +1,25 @@
+$kind: http-request
+name: Declined card → not AUTHORIZED
+method: POST
+url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/authorize'
+order: 2000
+headers:
+  - key: Idempotency-Key
+    value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cardNumber": "{{cardDeclined}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Declined: an answer from the bank, and not AUTHORIZED", () => {
+          // 200 with the payment, or 402 with an error: both are common, so both pass
+          pm.expect(pm.response.code).to.be.oneOf([200, 402]);
+          pm.expect(pm.response.json().status).to.not.be.oneOf(["AUTHORIZED", "AUTHORIZING"]);
+      });
