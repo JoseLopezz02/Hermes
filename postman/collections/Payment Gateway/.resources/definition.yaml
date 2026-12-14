@@ -1,5 +1,4 @@
 $kind: collection
-name: Payment Gateway
 description: |-
   Every operation of the gateway, from creating a payment to refunding it. Each folder is one story: it creates its own payment and checks the status after every call. Run a folder from top to bottom (select it, then **Run**).
 
@@ -31,22 +30,19 @@ description: |-
   These points are not decided yet. If you choose something else, change the requests:
 
   - Capture, void and refund follow the path of authorize: `POST /api/v1/payment/{id}/capture`, `/void` and `/refund`, with no body.
-  - Authorize receives `{"cardNumber": "..."}`.
+  - Authorize receives `{"cardNumber": "...", "expiryMonth": 12, "expiryYear": 2030, "cvc": "123"}`.
   - Every answer about a payment has a `status` field, with a value of `PaymentOrderStatus`.
   - A move that is not allowed answers 400, 409 or 422. A declined card answers 200 or 402. A bank that never answers gives 200, 202 or 504.
 auth:
   type: bearer
   credentials:
-    - key: token
-      value: '{{apiKey}}'
+    token: "{{apiKey}}"
 variables:
-  - key: paymentId
-    value: ''
-  - key: idempotencyKey
-    value: ''
+  paymentId: ""
+  idempotencyKey: ""
 scripts:
   - type: http:beforeRequest
-    language: text/javascript
     code: |-
       // The gateway accepts 30 requests a second per shop. This pause keeps a full run under that limit.
       setTimeout(() => {}, 50);
+    language: text/javascript

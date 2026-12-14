@@ -22,4 +22,4 @@ Checked 2026-12-11 in `frontend/node_modules`. Refresh with `node -p "require('.
 - TypeScript 7 is strict by default (tested: an implicit `any` fails without `"strict"` in the config). Project references: `tsconfig.app.json` (`src/`, bundler resolution, `verbatimModuleSyntax`, `erasableSyntaxOnly`, no unused locals or parameters, `noEmit`) and `tsconfig.node.json` (`vite.config.ts`). `erasableSyntaxOnly` forbids `enum` and constructor parameter properties (tested): use union types and plain fields.
 - `verbatimModuleSyntax`: import types with `import type`.
 - oxlint (`.oxlintrc.json`): plugins `react`, `typescript`, `oxc`; `react/rules-of-hooks` is an error, `react/only-export-components` a warning.
-- `vite.config.ts` forwards `/api` to `http://localhost:8080`, so the app calls relative `/api/...` URLs and needs no CORS in development.
+- `vite.config.ts` forwards `/api` to `BACKEND_URL` (set by compose) or `http://localhost:8080`, so the app calls relative `/api/...` URLs and needs no CORS in development.

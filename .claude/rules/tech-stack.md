@@ -66,7 +66,7 @@ Check here before writing an import or an annotation from memory.
 
 - Profiles: see "Done" in `CLAUDE.md`.
 - Docker Compose support (`spring-boot-docker-compose`): reads `../docker-compose-dev.yaml`, runs `docker compose up` (skipped if the services already run) and `docker compose stop` when the app stops. It is skipped in tests (`spring.docker.compose.skip.in-tests` defaults to `true`). Tests get their databases from `TestcontainersConfiguration`, which each `@SpringBootTest` class imports with `@Import`.
-- Configuration classes, under `backend/src/main/java/com/github/joselopezz02/gateway/`:
+- Configuration classes, under `gateway`:
   - `config/ClockConfig`: the `Clock` bean (`Clock.systemUTC()`).
   - `config/security/SecurityConfig`: two `SecurityFilterChain`s; CORS for `/api/v1/**` from `env.frontend.allowed-origins`.
   - `config/i18n/`: resolves `Accept-Language` to `en` or `es`; messages in `messages.properties` and `messages_es.properties` (UTF-8).
@@ -80,9 +80,12 @@ Check here before writing an import or an annotation from memory.
 | postgres | `postgres:18.7` | 127.0.0.1:5432 | database `gateway`, user and password `root` (development only) |
 | redis | `redis:7` | 6379 | |
 | kafka | `apache/kafka:4.4.0` | 9092 | no configuration yet |
-| backend, frontend | `eclipse-temurin:25-jdk`, `node:24-alpine` | 8080, 5173 | compose profile `app`, so Spring Boot doesn't start them |
+| backend | built from `backend/Dockerfile` (`eclipse-temurin:25-jdk` builds the jar, `25-jre` runs it) | 127.0.0.1:8080 | reaches the others by name (`postgres`, `redis`) |
+| frontend | built from `frontend/Dockerfile` (`node:24-alpine`, packages installed in the image, runs Vite) | 127.0.0.1:5173 | `frontend/src` and `frontend/public` are mounted read-only; `BACKEND_URL` tells Vite where `/api` goes |
 
-The backend serves on port 8080. The Vite dev server (5173) forwards `/api` to `http://localhost:8080`.
+The backend serves on port 8080. The Vite dev server (5173) forwards `/api` to `BACKEND_URL`, or to `http://localhost:8080` when it isn't set.
+
+`make start` runs everything in containers. `./mvnw spring-boot:run` starts only postgres, redis and kafka, the list in `spring.docker.compose.start.arguments` (`application-dev.yaml`): a new infrastructure service has to be added there too. With the backend container and the Mac's backend both running there is no error: `localhost:8080` reaches the Mac and `127.0.0.1:8080` the container (tested with curl, 2026-12-14). Changes in `frontend/src` and `frontend/public` reload by themselves. Anything else (backend code, `package.json`, `index.html`, `vite.config.ts`) needs `make start` again, which rebuilds the image and replaces the container only if something changed. The jar has no `spring-boot-docker-compose`, so the container doesn't try to start compose. Checked 2026-12-14: both ways of running answer 200 on `/actuator/health`.
 
 ## Refreshing
 

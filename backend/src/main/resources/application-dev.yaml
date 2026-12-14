@@ -13,6 +13,13 @@ spring:
     compose:
       file:
         - ../docker-compose-dev.yaml
+      start:
+        # `./mvnw spring-boot:run` starts only these services. Without this list it would also start the
+        # backend container: two backends on port 8080, with no error to warn you.
+        arguments:
+          - postgres
+          - redis
+          - kafka
 
 app:
     domain: "localhost:8080"

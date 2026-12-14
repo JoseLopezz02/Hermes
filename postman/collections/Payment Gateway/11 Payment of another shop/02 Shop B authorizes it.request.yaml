@@ -12,7 +12,10 @@ body:
   type: json
   content: |-
     {
-      "cardNumber": "{{cardApproved}}"
+      "cardNumber": "{{cardApproved}}",
+      "expiryMonth": 12,
+      "expiryYear": 2030,
+      "cvc": "123"
     }
 auth:
   type: bearer

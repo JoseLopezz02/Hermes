@@ -1,0 +1,4 @@
+# The packages on the Mac are built for macOS; the image installs its own for Linux.
+node_modules/
+dist/
+design/

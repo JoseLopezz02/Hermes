@@ -16,33 +16,36 @@ services:
       retries: 3
       start_period: 15s
 
-
-  # backend and frontend have nothing to run yet (no jar, no npm command). The "app" profile keeps
-  # them out of a plain `docker compose up` and out of Spring Boot's Compose support, which starts
-  # every service without a profile next to the app on your Mac (and backend would take port 8080).
-  # Start them on purpose with: docker compose -f docker-compose-dev.yaml --profile app up
   backend:
-    image: eclipse-temurin:25-jdk
-    profiles: ["app"]
-
+    build: ./backend
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     ports:
       - '127.0.0.1:8080:8080'
     environment:
+      SPRING_PROFILES_ACTIVE: dev
+      # Inside a container, localhost is the container itself: the other services are reached by name.
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root
-      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATA_REDIS_HOST: redis
 
   frontend:
-    image: node:24-alpine
-    profiles: ["app"]
-    volumes:
-      - ./frontend:/repo/frontend
+    build: ./frontend
+    init: true # passes the stop signal to Vite, so stopping takes no 10-second wait
+    depends_on:
+      - backend
     ports:
-      - '5173:5173'
+      - '127.0.0.1:5173:5173'
+    environment:
+      BACKEND_URL: http://backend:8080 # where Vite forwards /api (vite.config.ts)
+    volumes:
+      # Changes in these two folders reload by themselves; any other file needs a rebuild (make start).
+      - ./frontend/src:/home/node/app/src:ro
+      - ./frontend/public:/home/node/app/public:ro
 
   redis:
     image: redis:7

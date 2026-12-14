@@ -12,7 +12,7 @@ José set both on 2026-12-12. Keep them in mind in every design, answer and revi
 
 ## Where the project is
 
-Last updated 2026-12-13. Update this section when a step is finished or a decision is made.
+Last updated 2026-12-14. Update this section when a step is finished or a decision is made.
 
 **Done**
 - Stack chosen and project generated (see Stack).
@@ -21,7 +21,7 @@ Last updated 2026-12-13. Update this section when a step is finished or a decisi
 - First commits made (2026-12-09 and 2026-12-10).
 - Decided 2026-12-11: every URL starts with `/api`; the merchant API is `/api/v1/**`.
 - Decided 2026-12-11: no base `application.yaml`, only `application-dev.yaml` and `application-prod.yaml`. `dev` comes from the Maven plugin for `./mvnw spring-boot:run`, from `@ActiveProfiles("dev")` in each `@SpringBootTest` class, and from `withAdditionalProfiles("dev")` in `TestPaymentGatewayApplication`; an IntelliJ run configuration needs `dev` set by hand. A jar started without a profile fails at startup. Shared settings (Flyway naming check, default-user exclusion, `app.domain`) exist only in `application-dev.yaml`, so `prod` cannot start yet (there is no prod).
-- Fixed 2026-12-11: `docker-compose-dev.yaml` (volume declared, mounted at `/var/lib/postgresql`, healthcheck with `pg_isready`; `backend` and `frontend` behind the compose profile `app`, so Spring Boot starts only `postgres`, `redis` and `kafka`), its path in `application-dev.yaml`, constructor injection in `SecurityConfig` and `EnvironmentUtil` (the CORS origins are now trimmed).
+- Fixed 2026-12-11: `docker-compose-dev.yaml` (volume declared, mounted at `/var/lib/postgresql`, healthcheck with `pg_isready`; since 2026-12-14 `backend` and `frontend` have their own Dockerfile and no compose profile, and a list in `application-dev.yaml` makes Spring Boot start only `postgres`, `redis` and `kafka`), its path in `application-dev.yaml`, constructor injection in `SecurityConfig` and `EnvironmentUtil` (the CORS origins are now trimmed).
 - Decided 2026-12-11, after José questioned it: the domain stays plain Java, as `architecture.md` says. Reasons agreed: the money rules get plain tests that run without Spring, Docker or properties; one set of rules serves every trigger (API, acquirer answer, shopper, scheduled job), with HTTP statuses chosen in the web layer; no proxies (`@Transactional`, `@Cacheable`) next to the money. `SystemLogService` and `LogReason` moved out of `payment/domain` to a `logging` package.
 - Fixed 2026-12-11: tests start a Redis Testcontainer (`GenericContainer` with `@ServiceConnection(name = "redis")`, no new dependency), so the Redis health check is UP and `healthCheckIsPublic` no longer depends on a dev Redis container.
 - Decided 2026-12-11, after José questioned the plan: design only what the next piece of code needs (rule in `collaboration.md`). The error contract no longer comes before the domain; it is decided with the first endpoint (step 1). The error contract worksheet was deleted at José's request.
@@ -65,15 +65,16 @@ Last updated 2026-12-13. Update this section when a step is finished or a decisi
 - Done 2026-12-13, written by Claude at José's request: the Postman collection of the whole workflow, in `postman/`. 66 requests in 11 folders; each folder is one story that creates its own payment and checks the status after every call. With it: the `dev` environment, and `dev-merchants.sql` (shops A and B active, C inactive; development keys).
   - Format: Postman v12's own YAML (collection v3), one file per request, in `postman/collections/Payment Gateway/` and `postman/environments/`. José opens the project root as a folder in Postman, and that view shows only this format: the first version, a v2.1 JSON file, appeared there as an empty folder. Newman can't run v3 files; the Postman CLI can.
   - Steps that aren't built are red. With the code of 2026-12-13 (plus the missing `return` in `AuthorizeResponse.from`), 25 of its 67 checks pass.
-  - What it assumes about open decisions is in the collection description: the paths of capture, void and refund, `{"cardNumber": ..}` for authorize, a `status` field in every answer, and the HTTP statuses that count as refused, declined and unknown. When José decides one of these, update the tests in the same change.
+  - What it assumes about open decisions is in the collection description: the paths of capture, void and refund, `cardNumber`, `expiryMonth`, `expiryYear` and `cvc` for authorize (since 2026-12-14), a `status` field in every answer, and the HTTP statuses that count as refused, declined and unknown. When José decides one of these, update the tests in the same change.
   - Checked against Postman's official v3 schema, and (converted back to v2.1) with Newman 6.2.3 on scratch copies: all 67 pass against a throwaway implementation, and each of nine planted bugs fails in the folder that covers it. Not opened in the Postman app.
 - Done 2026-12-13, written by Claude at José's request (core code): `Idempotency-Key` on create (step 2). José wrote V2, the header in the controller, the first `INSERT` and the two branches.
   - `createPaymentOrder` saves the key first (`INSERT ... ON CONFLICT DO NOTHING`), then the payment, its event and the key's `payment_id`, all in one transaction (`TransactionTemplate`). When the key was already used, the key and the payment are read after that transaction ends, because José plans a cache in front of the payment read (see The cache under Open decisions).
   - Answers: same amount and currency, 201 with the first payment as it is now (after a status change, a retry shows the new status, not a stored copy of the first answer); another amount or currency, 422; a key that is missing, empty or longer than 255 characters, 400. A payment refused by the amount or currency check doesn't use up its key; Stripe does the same. Of two requests at the same time, the second waits and gets the first one's payment: no 409, because create makes no outside call.
   - `request_hash` is `HashUtil.sha256(amount + "|" + currency)`, never a hash of the key: with that, a reused key with another amount got a 201 and the first payment (scratch copy). `MerchantAuthService.hashApiKey` uses the same helper. For authorize, keep the card number out of a plain SHA-256 (see Card vault).
   - Why the `INSERT` comes first (two threads, scratch copies): with `SELECT` then `INSERT`, two payments every time without the unique constraint; with it, one payment, but the second request fails with `DuplicateKeyException` (a 500).
-  - Tests: `CreatePaymentTest` (12) and `IdempotencyKeyTest` (2); each of ten planted bugs fails at least one. The project doesn't compile until `AuthorizeResponse.from` has its `return`; on a copy with that line, 854 of 855 tests pass, and the failure is `SystemLogModel` (see The cache).
+  - Tests: `CreatePaymentTest` (12) and `IdempotencyKeyTest` (2); each of ten planted bugs fails at least one. Committed by José in `ab9fae3`; all 855 backend tests pass.
   - Nothing deletes old keys yet. For comparison: Stripe keeps a key at least 24 hours (255 characters), Adyen 7 to 14 days (64 characters).
+- Decided by José 2026-12-14: he builds the 3D Secure part himself, as a must of the project, after authorize works without it. He also wants the fraud check and the PCI DSS rules for card data. The plan has its own section below: "Authorize with 3D Secure, fraud and PCI DSS".
 
 **Next steps, in order.** Roadmap proposed by Claude on 2026-12-12 at José's request. José confirmed the same day that payments (step 1) come next; he hasn't commented on the order of the rest. Later that day he asked whether 3D Secure or fraud comes next. The answer was step 2: both need a card and an authorize call, and neither exists yet. Each step is a thin slice through every layer (domain, use case, database, controller) and ends with its tests and a `curl` with a test merchant inserted by hand. José writes the core parts (see `collaboration.md`); you explain and review.
 
@@ -83,7 +84,7 @@ The recipe every state-changing call follows, given to José as his mental map: 
    - Decide first: the request (amount in minor units plus an ISO 4217 currency), the first status, the response, and the error contract (see Open decisions).
    - Build: the money rules in `payment/domain`, the use case, `payment_order` with a `status` column, the controller. You write the web side of errors when asked: Spring MVC's own errors stop being 500s, domain errors map to the chosen format, and Spring Security's 401 and 403 use it too (today `HttpStatusEntryPoint` sends a 401 with an empty body, from a filter that runs before `GlobalExceptionHandler` can see it).
    - Proof: plain unit tests for the money rules, and an API test per endpoint and per error.
-   - Still open on 2026-12-12, after the payment is saved: `19.99` is saved as 19; unreadable JSON gives a 500; the amount rule (`amount <= 0`) is still in the service, proved by the API test and not by a plain unit test.
+   - Still open on 2026-12-12, after the payment is saved: `19.99` is saved as 19; the amount rule (`amount <= 0`) is still in the service, proved by the API test and not by a plain unit test.
    - Recommended, not answered yet: Problem Details plus a `code`, with 422 when a rule refuses the payment (Adyen's split; Stripe's error page has no 422); `payment_order` without `ON DELETE CASCADE` (now that every payment has an event, deleting its merchant already fails on `fk_payment_event_payment`); a `GET` for one payment in step 4, because the roadmap has no read endpoint.
    - Checked 2026-12-12 with scratch tests (Boot 4.2.0, Jackson 3.1.8, JDK 25):
      - `19.99` read into a `long` silently becomes 19. `spring.jackson.deserialization.accept-float-as-int: false` makes it a 400.
@@ -102,10 +103,20 @@ The recipe every state-changing call follows, given to José as his mental map: 
    - (d) the moves (FROM → TO, with their trigger) and the final statuses are not written yet.
    - Build: the statuses and allowed moves in one place in `payment/domain`, each move with its plain JUnit test, plus tests for rejected moves (a plain Java error with no HTTP status); transitions as conditional updates (0 rows updated means another request moved first). Then remove `allowEmptyShould(true)` from the domain rule in `ArchitectureTest`, and José writes his decisions in `docs/payment-state-machine.md`.
    - Proof: two threads try the same move, and exactly one wins.
-   - The other design questions wait for the milestone that needs them (unknown outcomes: milestone 3; 3D Secure and fraud: after milestone 6).
+   - The other design questions wait for the milestone that needs them (unknown outcomes: milestone 3; 3D Secure: milestone 3b; fraud: after milestone 6).
 4. **The first simulated acquirer: authorize.** Started on 2026-12-12, before steps 2 and 3: the bank is built (see Done), and José is writing the endpoint and the use case.
    - Decide first: one call or two. Checked 2026-12-12: at Stripe, creating a PaymentIntent doesn't charge ("Upon confirmation, the PaymentIntent attempts to initiate a payment", payment-intents page); at Adyen, one `POST /payments` returns the result in `resultCode` (`Authorised`, `Refused`) for a direct flow (API reference, read through a summary). Also: how the card arrives (public test numbers only; the vault under Open decisions), what a merchant gets for a decline (error contract), and point (a).
-   - Build: save the intent, commit, call the bank, save the result. `acquirerReference` needs a column (V2 or later), because capture, void and refund send it back to the bank. The request record with the card number needs its own `toString()`: at DEBUG, Spring MVC logs the body it read, full number included (checked 2026-12-12). OpenTelemetry tracing starts with this first call (Scope).
+   - The authorize request. Decided by José 2026-12-13: card number, expiry date and CVV, as a real gateway takes them (not only the number, as Claude had recommended). The amount and the currency come from the saved payment, never from the body. Still to change: `AuthorizationRequest` and the simulated bank know only the number. The 13 authorize requests in Postman send `cardNumber`, `expiryMonth`, `expiryYear` and `cvc` (2026-12-14); with another name in `AuthorizeRequest` (it still had `int ccv` that day) they all get a 400.
+     - Checked 2026-12-13: Stripe requires number, `exp_month` and `exp_year`, and calls `cvc` optional but "highly recommended"; Adyen's card form requires all of them. The CVV must be a `String`: an `int` turns `"012"` into 12 (scratch test). It is never stored after authorization, "even if encrypted" (PCI DSS 3.3.1.2, PCI SSC FAQ), so the vault never holds it.
+     - Check the card before the first transaction (number: digits only, 10 to 19, ISO's range; month 1 to 12; CVV 3 or 4 digits): in a scratch test, a request without a card got a 500 and left the payment in `AUTHORIZING`, so the right card then got a 409.
+     - Where each check goes (José asked; scratch test 2026-12-14). Broken JSON or a missing month fails while Jackson builds the record, before the service or any annotation runs, so only `GlobalExceptionHandler.handleUnreadableBody` turns that 500 into a 400 (added 2026-12-14 at José's request, for every endpoint; `CreatePaymentTest.aBodyThatCannotBeReadGets400AndSavesNothing`). For wrong values, recommended: a plain check in the service, like `validCurrency`. Annotations on the record still give a 500 without a second handler method, and the text of their `MethodArgumentNotValidException` holds the rejected value, so Spring's DEBUG log showed the full card number. The text of `HttpMessageNotReadableException` can hold it too: never return or log `ex.getMessage()` there.
+     - Recommended, not answered yet: finish authorize with the card only in memory, then build the vault as its own step. Authorize uses the card once; capture, void and refund use `acquirerReference`.
+   - The key on authorize (José asked on 2026-12-13): yes, as on every `POST` that changes a payment, but not with create's structure. Both ways were tested on a scratch copy with the simulated bank:
+     - Copy of create (key, bank call and result in one transaction): a failure after the bank's yes rolls the key back, so the retry calls the bank again (2 calls). Two keys for one payment also give 2 calls, and 12 slow cards make another shop's create wait 2.7 s.
+     - Key saved together with `AUTHORIZING`, the bank called with no transaction open, the result in a second transaction: 1 call in every case, and 7 ms for the other shop. A retry while the payment is still `AUTHORIZING` gets a 409 (IETF draft and Stripe; Adyen uses 422 or 409). V2 needs no change.
+     - `request_hash` is the SHA-256 of `authorize|<payment id>`. The operation has to be in it: without it, capture and void of the same payment would have the same hash, and a reused key would look like a retry. The card number stays out.
+     - The status already stops a second authorize; the key gives the retry its answer. For partial refunds only the key tells a retry from a second refund.
+   - Build: save the intent, commit, call the bank, save the result. `acquirerReference` needs a column (V3), because capture, void and refund send it back to the bank. The request record with the card number needs its own `toString()`: at DEBUG, Spring MVC logs the body it read, full number included (checked 2026-12-12). OpenTelemetry tracing starts with this first call (Scope).
 5. **Capture, void and refund:** the same recipe three times.
    - Decide first: partial captures, and point (b).
    - Proof: the rejected moves (capture twice, refund before capture, void after capture) and a double refund from two threads. This ends milestone 2; then the milestones below, from 3.
@@ -114,27 +125,27 @@ Merchants, after milestone 2 unless a step needs them sooner:
 - creating a merchant and its key from the app: a long random key from `SecureRandom`, stored as `hashApiKey`, shown once;
 - `merchant_account` (José added it to V1 by 2026-12-12) is the dashboard login, with its own chain (`security.md`). Its passwords need a slow salted hash such as Spring Security's `BCryptPasswordEncoder` (`spring-security-crypto` 7.2.0), never the SHA-256 of `hashApiKey`.
 
-Tables: V1 (committed 2026-12-12 in `649b2ba`) holds `merchant`, `payment_order` and `payment_event`, all in use, plus two that came early: `outbox_event` (milestone 5; its columns depend on the retry design) and `merchant_account` (the dashboard). It can't change any more: each step adds its own migration. V2 is step 2's `idempotency_key` (not committed yet on 2026-12-13). A migration already applied to the dev database (named volume `postgres`) can't change: Spring Boot 4.2 runs Flyway with `validate-on-migrate` true by default, and Flyway 12.11.0 reports `CHECKSUM_MISMATCH`.
+Tables: V1 (committed 2026-12-12 in `649b2ba`) holds `merchant`, `payment_order` and `payment_event`, all in use, plus two that came early: `outbox_event` (milestone 5; its columns depend on the retry design) and `merchant_account` (the dashboard). It can't change any more: each step adds its own migration. V2 is step 2's `idempotency_key`, committed 2026-12-13 in `ab9fae3`, so it can't change either. The next one is V3. A migration already applied to the dev database (named volume `postgres`) can't change: Spring Boot 4.2 runs Flyway with `validate-on-migrate` true by default, and Flyway 12.11.0 reports `CHECKSUM_MISMATCH`.
 
 Steps 1 to 5 finish milestones 1 and 2 of seven:
 1. Design: states, API, tables.
 2. Happy path end to end: authorize, capture, void, refund against one simulated acquirer, with idempotency keys.
 3. Failures: timeouts, duplicate answers, declines, no answer; resolving unknown outcomes; a second acquirer with failover.
+   - 3b (added 2026-12-14). The card vault, then José's own 3D Secure: see "Authorize with 3D Secure, fraud and PCI DSS".
 4. Ledger and reconciliation.
 5. Webhooks: outbox, retries with backoff, signatures, dead-letter.
 6. Proof: load test against the targets in `rules/performance.md`, tracing, the README's failure catalogue.
 7. A real bank (added 2026-12-12): one whole payment through a bank's test environment, with the 3D Secure step it needs. Test cards only. What Redsys asks for is under Open decisions.
 
-Only after 6: milestone 7, fraud rules with Redis, Kafka, ISO 8583. Done means a public repo, 10 or more catalogued failures each with a test, load-test numbers, 4 or 5 short design notes, and José can explain the whole system in 30 minutes without notes. The whole map (diagram, difficulty per area, one payment's path, and since 2026-12-12 a section "The guide" with the recipe and steps 1 to 5 above, 1b included; when Next steps changes, update that section too): https://claude.ai/artifact/K2DfFsmwLNba3qKxZnuepL
+Only after 6: milestone 7, fraud rules with Redis, Kafka, ISO 8583. Done means a public repo, 10 or more catalogued failures each with a test, load-test numbers, 4 or 5 short design notes, and José can explain the whole system in 30 minutes without notes. The whole map (diagram, difficulty per area, one payment's path, and since 2026-12-12 a diagram of authorize with 3D Secure (2026-12-14) and a section "The guide" with the recipe and steps 1 to 5 above, 1b included; when Next steps changes, update that section too): https://claude.ai/artifact/K2DfFsmwLNba3qKxZnuepL
 
 **Open decisions**
 - Design drift to settle before core code: Redis, Kafka and cache dependencies plus Redis and Kafka containers (the plan puts them after milestone 6; Spring Boot starts both on every local run, and the tests start a Redis container only to keep the health check UP; José wants to discuss Redis later; recommended: remove them until the fraud rules need Redis; the rate limiter doesn't need it with one instance); CORS on the merchant chain (a server-to-server API with secret keys; `security.md` gives the dashboard its own chain later); `ErrorResponse` lives in `payment/adapter/web` but the global handler uses it for every area; the `LocaleChangeInterceptor` bean is never registered, so `?lang=` does nothing.
 - The cache (José is building it, 2026-12-13), for the payment that a retry gets back. Recommended: don't cache that read. With a million payments, it takes about 0.2 ms from PostgreSQL and the same from Redis (median, local containers). Checked on a scratch copy with his `CacheConfig` finished and `@Cacheable` on `PaymentOrderRepository.findPaymentOrder`:
   - It works, but after a status change a retry still gets the old status (CREATED, with AUTHORIZED in the database) until the entry is removed or expires (10 minutes).
-  - With Redis paused and 12 retries from one shop: without `spring.data.redis.timeout`, each retry waits 60 s. `SystemLogService.error` and `SystemLogWriter.write` both open a `REQUIRES_NEW` transaction, so each failed cache call needs two connections at once, and another shop's payment took up to 29.5 s. With only the writer's transaction, 17 ms.
-  - `SystemLogRepository.save` passes its two enums without `.name()`, so PostgreSQL refuses every row and `system_log` stays empty.
-  - `SystemLogModel` is in `payment/domain` but uses `logging`, so `ArchitectureTest` fails. It belongs in `logging`.
-- Error contract: decided with the first endpoint (step 1), and for declines and timeouts with the acquirers (step 4, milestone 3). Nothing before step 1 waits for it, because a domain error is plain Java with no HTTP status. Checked 2026-12-11: Stripe's errors page answers a declined card with a 4xx error of type `card_error` (the page names no exact status); Adyen answers a refusal with HTTP 200 and `resultCode: Refused` plus a `refusalReason`. `architecture.md` says RFC 9457 Problem Details with a stable code. Commit `3b11b01` copied LiftSync's `ErrorDTO(message)` instead (no code; the text follows `Accept-Language`) and removed `spring.mvc.problemdetails.enabled`. A standalone MockMvc probe (2026-12-10) showed that malformed JSON, a missing `Idempotency-Key`, a wrong method and an unknown path all return 500, because the `@ExceptionHandler(Exception.class)` catch-all also catches Spring MVC's own exceptions (a missing header is a 400 since 2026-12-13; the rest still are 500s). `ApiException` holds an `HttpStatus`, so a domain error can't extend it without failing `ArchitectureTest`. Recommended: keep the rule (plain-Java domain errors, mapped to `ProblemDetail` plus a `code` in the web layer; English text). Public source: the IETF Idempotency-Key draft (-09) uses Problem Details, with 400 for a missing key, 409 while the first request is still running, and 422 for a key reused with a different body.
+  - With Redis paused and 12 retries from one shop: without `spring.data.redis.timeout`, each retry waits 60 s. Every failed cache call writes to `system_log`; when that took two connections at once, another shop's payment took up to 29.5 s. José fixed it the same day in `ab9fae3` (only `SystemLogWriter` opens a transaction now): 17 ms.
+  - Authorize must read the payment's status from PostgreSQL, not from a cached `findPaymentOrder`: the answer to a retry depends on it.
+- Error contract: decided with the first endpoint (step 1), and for declines and timeouts with the acquirers (step 4, milestone 3). Nothing before step 1 waits for it, because a domain error is plain Java with no HTTP status. Checked 2026-12-11: Stripe's errors page answers a declined card with a 4xx error of type `card_error` (the page names no exact status); Adyen answers a refusal with HTTP 200 and `resultCode: Refused` plus a `refusalReason`. `architecture.md` says RFC 9457 Problem Details with a stable code. Commit `3b11b01` copied LiftSync's `ErrorDTO(message)` instead (no code; the text follows `Accept-Language`) and removed `spring.mvc.problemdetails.enabled`. A standalone MockMvc probe (2026-12-10) showed that malformed JSON, a missing `Idempotency-Key`, a wrong method and an unknown path all return 500, because the `@ExceptionHandler(Exception.class)` catch-all also catches Spring MVC's own exceptions (a missing header is a 400 since 2026-12-13 and unreadable JSON since 2026-12-14; the rest still are 500s). `ApiException` holds an `HttpStatus`, so a domain error can't extend it without failing `ArchitectureTest`. Recommended: keep the rule (plain-Java domain errors, mapped to `ProblemDetail` plus a `code` in the web layer; English text). Public source: the IETF Idempotency-Key draft (-09) uses Problem Details, with 400 for a missing key, 409 while the first request is still running, and 422 for a key reused with a different body.
 - Other LiftSync code from `3b11b01` that cannot run here: `QueryUtil` (José fixed its package name on 2026-12-11, but it is fed by a Hibernate `StatementInspector` and the project has no Hibernate ORM, so it records nothing), `Debug` (since `78a8976` a `DebugConfigurer` turns it on in dev, where `dd` puts whole objects into HTTP responses: a card-number leak once the vault exists), `IpAddressUtil.messageResolver` (static, never set), `EmailMessageValidationException`, `TransactionalGatewayManager` (its catch block swallows every failure), the Makefile's `restart` (calls a missing `up` target). Recommended: delete them; git keeps them. `QueryUtil` is José's N+1 tool: bring it back for milestone 6 (tracing) with a JDBC-level hook instead of Hibernate's.
 - `ArchitectureTest`'s domain rule accepts any package named `domain`, so Spring Data's `Sort` or `Pageable` (on the classpath through `spring-boot-starter-data-redis`) would pass it (scratch probe, 2026-12-11). Recommended: allow only `com.github.joselopezz02.gateway..domain..`, a test-only change; José hasn't answered yet. The rule also rejects `javax.crypto` (relevant to webhook signing, milestone 5, and to the vault's encryption), and it can't catch `Instant.now()` or I/O done with `java..` classes; review has to.
 - Card vault (José asked 2026-12-11 whether card data needs its own database). Recommended: a `vault` area in the same database. Not a second database: inside one process it adds a pool, migrations and test setup, no transaction can span two databases, and it gives little protection. Not a separate service: out of scope. The protection comes from four things:
@@ -157,6 +168,60 @@ Only after 6: milestone 7, fraud rules with Redis, Kafka, ISO 8583. Done means a
   - Not verified: which Redsys test cards count as under PSD2, and what the public merchant has activated (nothing was sent to it).
 - A second rate limit, per IP, for requests with a missing or unknown key: the limit per merchant can't see them (`rules/security.md`). Recommended: decide it after the first load test. If it is built, `IpAddressUtil` already reads the client's IP.
 - The project name, and whether the GitHub repo is public from day one (recommended: yes).
+
+## Authorize with 3D Secure, fraud and PCI DSS
+
+Written on 2026-12-14 at José's request, after he asked how the parts fit together. José decided to build 3D Secure himself; the shape, the order and the levels below are Claude's recommendations that he asked to record here. The diagram (your code and the outside): https://claude.ai/artifact/K2DfFsmwLNba3qKxZnuepL#authorize
+
+**Three separate things, plus authorize**
+
+| | Question | Who decides |
+|---|---|---|
+| Fraud check | Does this payment look suspicious? | the gateway, with its own rules |
+| 3D Secure | Is this person the owner of the card? | the issuer (the shopper's bank) |
+| Authorize | Is there money, and does the bank accept? | the issuer, through the acquirer |
+| PCI DSS | How must card data be protected? | nobody: rules for every step that touches the card |
+
+When explaining, always name which bank: the issuer (the shopper's) or the acquirer (the shop's).
+
+**The flow.** The shop makes one call, `/authorize`; it never chooses between 3DS and authorize.
+- Without a challenge: CREATED, AUTHORIZING, AUTHORIZED.
+- With one: CREATED, REQUIRES_ACTION, AUTHORIZING, AUTHORIZED.
+
+1. The card arrives, with the shop's `returnUrl` (a field `AuthorizeRequest` doesn't have yet).
+2. The fraud check blocks, continues or asks for 3DS. Until it exists, the test card decides.
+3. The 3DS Server sends the `AReq` through the Directory Server. The `ARes` says fine, no, or challenge.
+4. On a challenge: save REQUIRES_ACTION, keep the card in the vault, answer with a URL. The HTTP request ends here.
+5. The browser opens the issuer's page (`CReq`) and the shopper approves.
+6. The result arrives from server to server (`RReq`).
+7. The browser comes back with the `CRes` and goes to the shop's `returnUrl`.
+8. Save AUTHORIZING, commit, call the acquirer with the card and the 3DS proof, save the answer.
+
+**What is our code and what is outside**
+
+| Our code (real) | Outside (a fake or a test server) |
+|---|---|
+| Merchant API, fraud check, 3DS Server, card vault, acquirer adapter, recovery job | the shop, the shopper's browser, the Directory Server (Visa's, only for 3DS), the issuer's 3DS page (ACS), the acquirer, the Visa network with the issuer |
+
+**Rules**
+- 3DS is its own part of the gateway, behind an interface such as `ThreeDSecure` (start a check, receive its result). It gives a proof, and `Acquirer.authorize` takes that proof. Why not inside the acquirer's answer: AUTHORIZING then always means "we asked for the money", and the proof works with any acquirer (Stripe's import of 3DS results, Adyen's `mpiData`, Redsys's `DS_MERCHANT_MPIEXTERNAL`, which the shop must be allowed to use).
+- Two endpoints, one for the result and one for the browser. Trust the `RReq`, never the browser.
+- The browser has no API key: its endpoint is outside `/api/v1`, in its own filter chain, with a random token in the URL and only the token's hash saved. A payment id is not a secret (RFC 9562, section 8).
+- A shopper can come back twice: the move out of REQUIRES_ACTION is a conditional update, so the acquirer is called once.
+- Handle every `transStatus`, not only pass and fail: Y, N, C (challenge), A (attempt), U (could not be done), R (rejected, don't authorize).
+- Each outside system has its URL in the configuration, so a fake can be changed for a test server. Use the real message names, with only the fields needed.
+- PCI DSS: the project follows its main ideas and never claims to be compliant. Card number encrypted in the vault with the key outside the database, CVV never stored, no full card number in logs.
+
+**How real the outside can be**
+1. Our own small fake that plays the Directory Server and the issuer's page (two buttons), for the tests. Keep it small: a detailed card-network or issuer simulation is out of scope.
+2. The same 3DS Server against /n software's public test Directory Server (nsoftware.com/kb/articles/3dsecure-tests; `https://3dstest.nsoftware.com/DirectoryServer.aspx`, no client certificate; challenge card 7654370980201119, password `password`). It checks less than a real one. Read its terms first: only its URL was opened, no message was sent.
+3. Redsys's test environment, with Redsys's own 3DS (milestone 7).
+
+Visa's real Directory Server is not possible: each 3DS Server is certified with Visa before it gets access (/n software, same page).
+
+**Order:** authorize without 3DS (step 4), step 5, milestone 3, then milestone 3b: the vault, then 3DS. 3DS needs the vault because the card must survive until the shopper is back, and the timed job of milestone 3 to close payments whose shopper never returns. Fraud rules stay after milestone 6.
+
+**Tried on a scratch copy (2026-12-14),** with 3DS still inside the acquirer's answer and the card in memory: the browser steps work, two returns at once call the acquirer once (20 rounds), and a `CRes` sent after pressing Fail never authorizes. The shape with its own 3DS part has not been run.
 
 ## Stack
 
@@ -186,6 +251,7 @@ Docker must be running for the app and for the tests. Maven needs JDK 25: in a t
 | What | Command |
 |---|---|
 | Run the backend (starts PostgreSQL through compose) | `cd backend && ./mvnw spring-boot:run` |
+| Run everything in containers, backend and frontend included (stop the backend on the Mac first: both use port 8080, with no error) | `make start`, then `make down` |
 | Backend tests | `cd backend && ./mvnw test` |
 | Frontend dev server | `cd frontend && npm run dev` |
 | Frontend build (includes the type check) | `cd frontend && npm run build` |
@@ -201,7 +267,7 @@ Build deep (the core):
 3. A double-entry ledger, plus reconciliation against a simulated settlement file.
 4. Webhooks to merchants: outbox, retries with backoff, signatures, dead-letter.
 
-Keep small: 3D Secure (a "requires action" step only, not the full specification), fraud (rules and velocity counters, no machine learning), tokenization (a minimal vault), ISO 8583 (optional, later).
+Keep small: 3D Secure (a small 3DS Server built by José plus a fake issuer page, not the full specification), fraud (rules and velocity counters, no machine learning), tokenization (a minimal vault), ISO 8583 (optional, later).
 
 From the start, not as a final phase: failure-injection tests, short design notes in `docs/`, OpenTelemetry tracing once the first acquirer call exists, and a load test with real numbers once the payment API works (a baseline after milestone 2, the full one in milestone 6: `rules/performance.md`).
 

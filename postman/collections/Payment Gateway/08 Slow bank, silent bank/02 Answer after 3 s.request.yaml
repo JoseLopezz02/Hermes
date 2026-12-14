@@ -13,7 +13,10 @@ body:
   type: json
   content: |-
     {
-      "cardNumber": "{{cardSlow}}"
+      "cardNumber": "{{cardSlow}}",
+      "expiryMonth": 12,
+      "expiryYear": 2030,
+      "cvc": "123"
     }
 scripts:
   - type: afterResponse

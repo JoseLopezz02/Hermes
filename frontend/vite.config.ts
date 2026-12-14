@@ -6,8 +6,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      // Forward API calls to the Spring Boot backend during development
-      '/api': 'http://localhost:8080',
+      // Forward API calls to the Spring Boot backend during development.
+      // Docker Compose sets BACKEND_URL, because there the backend is another container.
+      '/api': process.env.BACKEND_URL ?? 'http://localhost:8080',
     },
   },
 })

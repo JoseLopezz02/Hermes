@@ -1,0 +1,14 @@
+package com.gateway;
+
+import org.springframework.boot.SpringApplication;
+
+public class TestPaymentGatewayApplication {
+
+	static void main(String[] args) {
+		SpringApplication.from(PaymentGatewayApplication::main)
+				.with(TestcontainersConfiguration.class)
+				.withAdditionalProfiles("dev")
+				.run(args);
+	}
+
+}
