@@ -3,9 +3,23 @@ package com.gateway.util;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 public class HashUtil {
+
+    /**
+     * The hash saved with an idempotency key, to tell a retry from a key reused for something else.
+     * Pass only what identifies the operation, always in the same order: {@code "authorize", paymentId}.
+     * Never pass card data (see {@link #sha256}).
+     */
+    public static String requestHash(Object... parts) {
+        return sha256(Arrays.stream(parts)
+                .map(part -> Objects.requireNonNull(part, "a part of the request hash is null").toString())
+                .collect(Collectors.joining("|")));
+    }
 
     /**
      * SHA-256 as 64 lowercase hex characters. Never use it for a card number: there are so few

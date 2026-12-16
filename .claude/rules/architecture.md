@@ -1,7 +1,7 @@
 # Backend architecture
 
 - One Spring Boot application (a modular monolith) in `backend/`. No microservices.
-- Base package `com.github.joselopezz02.gateway`. Packages by business area: `payment` and `acquirer` first; later `ledger`, `webhook`, `fraud`, `vault`. Create a package when its first class is written, not before.
+- Base package `com.gateway`. Packages by business area: `payment` and `acquirer` first; later `ledger`, `webhook`, `fraud`, `vault`. Create a package when its first class is written, not before.
 
 Inside each area:
 

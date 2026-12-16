@@ -1,9 +1,13 @@
 package com.gateway.payment.adapter.web.response;
 
+import com.gateway.payment.domain.PaymentOrderModel;
+import com.gateway.payment.domain.PaymentOrderStatus;
 
-public record AuthorizeResponse() {
+import java.util.UUID;
 
-    public static AuthorizeResponse from(AuthorizeResponse authorize) {
-      return new AuthorizeResponse();
+public record AuthorizeResponse(UUID id, PaymentOrderStatus status) {
+
+    public static AuthorizeResponse from(PaymentOrderModel payment) {
+        return new AuthorizeResponse(payment.id(), payment.status());
     }
 }

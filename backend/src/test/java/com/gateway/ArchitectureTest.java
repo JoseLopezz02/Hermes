@@ -15,7 +15,7 @@ import com.tngtech.archunit.lang.ArchRule;
  * Checks the rules in .claude/rules/architecture.md on the compiled classes,
  * so a wrong import fails the build instead of waiting for a review.
  */
-@AnalyzeClasses(packages = "com.github.joselopezz02.gateway", importOptions = ImportOption.DoNotIncludeTests.class)
+@AnalyzeClasses(packages = "com.gateway", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
 	// allowEmptyShould: there are no domain classes yet. Remove it once payment/domain

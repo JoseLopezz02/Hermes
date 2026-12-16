@@ -34,6 +34,7 @@ public class PaymentOrderController {
                                                          @RequestBody CreatePaymentRequest req) {
 
 
+        // YOU FORGOT TO ADD A FRAUD CHECK !!!!!!
         PaymentOrderModel payment = paymentOrderService.createPaymentOrder(
                 merchant.id(),
                 req.amount(),
@@ -53,7 +54,7 @@ public class PaymentOrderController {
 
 
         AuthorizeResponse authorize = paymentOrderService.authorizePayment(merchant, idempotencyKey, id, request);
-        return ResponseEntity.status(HttpStatus.OK).body(AuthorizeResponse.from(authorize));
+        return ResponseEntity.status(HttpStatus.OK).body(authorize);
     }
 
 }

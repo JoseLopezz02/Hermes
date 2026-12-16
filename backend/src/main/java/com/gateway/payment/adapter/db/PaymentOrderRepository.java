@@ -97,4 +97,37 @@ public class PaymentOrderRepository {
                 .query(PaymentOrderModel.class)
                 .single();
     }
+
+    public int authorizing(UUID paymentId, PaymentOrderStatus status, UUID merchantId) {
+        return jdbcClient.sql("""
+                            UPDATE payment_order
+                                SET status = :status,
+                                    updated_at = now()
+                            WHERE id = :paymentId
+                            AND merchant_id = :merchantId
+                            AND status = 'CREATED'
+                        """)
+                .param("status", status.name())
+                .param("paymentId", paymentId)
+                .param("merchantId", merchantId)
+                .update();
+    }
+
+
+    public int saveAuthorizationResult(UUID merchantId, UUID paymentId, PaymentOrderStatus result, String acquirerReference) {
+        return jdbcClient.sql("""
+                            UPDATE payment_order
+                                SET status = :status,
+                                    acquirer_reference = :acquirerReference,
+                                    updated_at = now()
+                            WHERE id = :paymentId
+                            AND merchant_id = :merchantId
+                            AND status = 'AUTHORIZING'
+                        """)
+                .param("status", result.name())
+                .param("acquirerReference", acquirerReference)
+                .param("paymentId", paymentId)
+                .param("merchantId", merchantId)
+                .update();
+    }
 }

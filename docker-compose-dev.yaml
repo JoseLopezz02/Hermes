@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:18.7
     environment:
-      - POSTGRES_DB=gateway
+      - POSTGRES_DB=hermes
       - POSTGRES_USER=root
       - POSTGRES_PASSWORD=root
     ports:
@@ -10,7 +10,7 @@ services:
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "root", "-d", "gateway"]
+      test: ["CMD", "pg_isready", "-U", "root", "-d", "hermes"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -28,7 +28,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: dev
       # Inside a container, localhost is the container itself: the other services are reached by name.
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hermes
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root
       SPRING_DATA_REDIS_HOST: redis

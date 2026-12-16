@@ -13,6 +13,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 public class ClockConfig {
 
+	public static final int FINAL_TIME_ZONE = -12;
+
 	@Bean
 	Clock clock() {
 		return Clock.systemUTC();
