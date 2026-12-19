@@ -6,14 +6,29 @@ package com.gateway.acquirer.application;
  */
 public sealed interface AcquirerAnswer {
 
-    /** @param acquirerReference the bank's own id for this payment; capture, void and refund need it */
+    /**
+     * The bank did what we asked: it held the money (authorize) or took it (capture).
+     *
+     * @param acquirerReference the bank's own id for this payment; capture, void and refund need it
+     */
     record Approved(String acquirerReference) implements AcquirerAnswer {
     }
 
+    /** The issuer or the bank said no: no money was held (authorize) or taken (capture). */
     record Declined(String reason) implements AcquirerAnswer {
     }
 
-    /** The request was sent and nothing came back. The bank may have approved it: this is not a decline. */
+    /**
+     * The bank refused the request itself and never asked the issuer, so no money is held. Usually the
+     * gateway has to fix something, not the shopper.
+     */
+    record Rejected(String code) implements AcquirerAnswer {
+    }
+
+    /**
+     * We don't know what happened: no answer came back, or one that can't be trusted. The bank may have
+     * approved it: this is not a decline.
+     */
     record NoAnswer() implements AcquirerAnswer {
     }
 }

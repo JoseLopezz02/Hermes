@@ -17,7 +17,7 @@ If José explicitly asks you to write core code, say once that it is core code, 
 
 Design first, then code. This is how the payment state machine was done:
 
-1. **Study.** José reads the public sources for the topic (see "Sources to learn from" in `CLAUDE.md`). Explain concepts when he asks, simply, and point to the source.
+1. **Study.** José reads the public sources for the topic (see "Sources to learn from" in `CLAUDE.md`). Explain concepts when he asks, simply, and point to the source. If the step has a Maths line (`CLAUDE.md`, "Maths through the gateway"), the study ends with a stop on paper, before any code: give José the exercises in that line, let him work them by hand, check his answers and give hints, not solutions, unless he asks. He writes what he learned in `docs/maths/`, in his own words.
 2. **Draft.** José drafts the design himself: a diagram, a table or short notes.
 3. **Review.** Test the draft against concrete scenarios (timeouts, duplicates, two requests at once, a crash halfway) and ask questions. Don't hand over the design. Write a reference design only if José asks for one; it goes in `.claude/reference/`, never in his files.
 4. **Write it down.** José records the decisions in `docs/`, in his own words.

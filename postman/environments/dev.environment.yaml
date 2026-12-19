@@ -9,7 +9,7 @@ values:
   - key: inactiveShopApiKey
     value: dev_key_shop_c
   - key: cardApproved
-    value: '4242424242424242'
+    value: '4548814479727229'
   - key: cardDeclined
     value: '4000000000000002'
   - key: cardNoFunds
@@ -18,3 +18,9 @@ values:
     value: '4000000000050007'
   - key: cardNoAnswer
     value: '4000000000090003'
+  - key: redsysUrl
+    value: https://sis-t.redsys.es:25443/sis/rest
+  - key: redsysMerchantCode
+    value: '999008881'
+  - key: redsysSecretKey
+    value: sq7HjrUOBfKmC576ILgskD5srU870gJ7

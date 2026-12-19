@@ -32,6 +32,7 @@ services:
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root
       SPRING_DATA_REDIS_HOST: redis
+      REDSYS_SECRET_KEY: ${REDSYS_SECRET_KEY:-}
 
   frontend:
     build: ./frontend

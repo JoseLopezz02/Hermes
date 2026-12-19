@@ -3,9 +3,11 @@ package com.gateway.payment.adapter.db;
 import com.gateway.payment.domain.IdempotencyKey;
 import com.gateway.payment.domain.PaymentOrderModel;
 import com.gateway.payment.domain.PaymentOrderStatus;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -23,7 +25,7 @@ public class PaymentOrderRepository {
         return jdbcClient.sql("""
                     INSERT INTO payment_order (merchant_id, amount, currency, status)
                         VALUES (:merchantId, :amount, :currency, :status)
-                    RETURNING id, merchant_id, amount, currency, status, created_at
+                    RETURNING id, merchant_id, amount, currency, status, created_at, acquirer_reference
                 """)
                 .param("merchantId", merchantId)
                 .param("amount", amount)
@@ -87,7 +89,7 @@ public class PaymentOrderRepository {
 
     public PaymentOrderModel findPaymentOrder(UUID merchantId, UUID paymentId) {
         return jdbcClient.sql("""
-                    SELECT id, merchant_id, amount, currency, status, created_at
+                    SELECT id, merchant_id, amount, currency, status, created_at, acquirer_reference
                         FROM payment_order
                     WHERE id = :paymentId
                       AND merchant_id = :merchantId
@@ -98,36 +100,36 @@ public class PaymentOrderRepository {
                 .single();
     }
 
-    public int authorizing(UUID paymentId, PaymentOrderStatus status, UUID merchantId) {
-        return jdbcClient.sql("""
-                            UPDATE payment_order
-                                SET status = :status,
-                                    updated_at = now()
-                            WHERE id = :paymentId
-                            AND merchant_id = :merchantId
-                            AND status = 'CREATED'
-                        """)
-                .param("status", status.name())
-                .param("paymentId", paymentId)
-                .param("merchantId", merchantId)
-                .update();
+
+    public Optional<PaymentOrderModel> moveStatus(UUID merchantId,
+                                                  UUID paymentId,
+                                                  PaymentOrderStatus from,
+                                                  PaymentOrderStatus to) {
+        return moveStatus(merchantId, paymentId, from, to, null);
     }
 
 
-    public int saveAuthorizationResult(UUID merchantId, UUID paymentId, PaymentOrderStatus result, String acquirerReference) {
+    public Optional<PaymentOrderModel> moveStatus(UUID merchantId,
+                                                  UUID paymentId,
+                                                  PaymentOrderStatus from,
+                                                  PaymentOrderStatus to,
+                                                  @Nullable String acquirerReference) {
         return jdbcClient.sql("""
                             UPDATE payment_order
-                                SET status = :status,
-                                    acquirer_reference = :acquirerReference,
+                                SET status = :to,
+                                    acquirer_reference = COALESCE(acquirer_reference, :acquirerReference),
                                     updated_at = now()
                             WHERE id = :paymentId
                             AND merchant_id = :merchantId
-                            AND status = 'AUTHORIZING'
+                            AND status = :from
+                            RETURNING id, merchant_id, amount, currency, status, created_at, acquirer_reference
                         """)
-                .param("status", result.name())
+                .param("to", to.name())
                 .param("acquirerReference", acquirerReference)
                 .param("paymentId", paymentId)
                 .param("merchantId", merchantId)
-                .update();
+                .param("from", from.name())
+                .query(PaymentOrderModel.class)
+                .optional();
     }
 }

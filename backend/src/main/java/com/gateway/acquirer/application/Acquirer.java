@@ -1,10 +1,6 @@
 package com.gateway.acquirer.application;
 
-/**
- * The bank that processes our card payments. The payment code knows only this interface: which bank
- * runs is configuration ({@code app.acquirer.provider}), so a provider's test environment can replace
- * the simulated bank without touching a payment.
- */
+
 public interface Acquirer {
 
     /**
@@ -12,4 +8,11 @@ public interface Acquirer {
      * database transaction. A timeout is not an exception: it is {@link AcquirerAnswer.NoAnswer}.
      */
     AcquirerAnswer authorize(AuthorizationRequest request);
+
+    /**
+     * Asks the bank to take the amount that {@link #authorize} held. The same rules: never inside a
+     * database transaction, and a timeout is {@link AcquirerAnswer.NoAnswer}, because the money may have
+     * been taken. {@link AcquirerAnswer.Approved} means it was taken.
+     */
+    AcquirerAnswer capture(CaptureRequest request);
 }

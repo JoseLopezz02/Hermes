@@ -8,7 +8,7 @@ description: |-
   2. Create the three test shops, from the root of the project:
 
   ```
-  docker compose -f docker-compose-dev.yaml exec -T postgres psql -U root -d gateway < postman/dev-merchants.sql
+  docker compose -f docker-compose-dev.yaml exec -T postgres psql -U root -d hermes < postman/dev-merchants.sql
   ```
 
   3. Select the environment **dev** (top right).
@@ -18,7 +18,7 @@ description: |-
   The answer is what the gateway says. The history is what it did:
 
   ```
-  docker compose -f docker-compose-dev.yaml exec -T postgres psql -U root -d gateway -c "
+  docker compose -f docker-compose-dev.yaml exec -T postgres psql -U root -d hermes -c "
   SELECT p.id, p.amount, p.currency, p.status,
          string_agg(e.status, ' > ' ORDER BY e.created_at, e.id) AS history
   FROM payment_order p JOIN payment_event e ON e.payment_id = p.id
@@ -40,6 +40,9 @@ auth:
 variables:
   paymentId: ""
   idempotencyKey: ""
+  redsysOrder: ""
+  redsysProtocolVersion: ""
+  redsysThreeDSServerTransID: ""
 scripts:
   - type: http:beforeRequest
     code: |-

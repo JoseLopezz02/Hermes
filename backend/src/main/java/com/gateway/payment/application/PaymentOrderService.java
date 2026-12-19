@@ -1,6 +1,9 @@
 package com.gateway.payment.application;
 
+import com.gateway.acquirer.application.Acquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
+import com.gateway.acquirer.application.AuthorizationRequest;
+import com.gateway.acquirer.application.CaptureRequest;
 import com.gateway.config.i18n.MessageResolver;
 import com.gateway.config.security.AuthenticatedMerchant;
 import com.gateway.exception.BadRequestException;
@@ -9,16 +12,21 @@ import com.gateway.exception.UnprocessableContentException;
 import com.gateway.payment.adapter.db.PaymentOrderRepository;
 import com.gateway.payment.adapter.web.request.AuthorizeRequest;
 import com.gateway.payment.adapter.web.response.AuthorizeResponse;
+import com.gateway.payment.adapter.web.response.CaptureResponse;
+import com.gateway.payment.adapter.web.response.PaymentOrderResponse;
+import com.gateway.payment.adapter.web.response.RefundResponse;
 import com.gateway.payment.domain.IdempotencyKey;
 import com.gateway.payment.domain.PaymentCurrency;
 import com.gateway.payment.domain.PaymentOrderModel;
 import com.gateway.payment.domain.PaymentOrderStatus;
 import com.gateway.util.CardValidationUtil;
 import com.gateway.util.HashUtil;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -28,20 +36,24 @@ public class PaymentOrderService {
     private final PaymentOrderRepository paymentOrderRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final Acquirer acquirer;
 
     public PaymentOrderService(MessageResolver messageResolver,
                                PaymentOrderRepository paymentOrderRepository,
-                               TransactionTemplate transactionTemplate, Clock clock) {
+                               TransactionTemplate transactionTemplate,
+                               Clock clock,
+                               Acquirer acquirer) {
         this.messageResolver = messageResolver;
         this.paymentOrderRepository = paymentOrderRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.acquirer = acquirer;
     }
 
-    public PaymentOrderModel createPaymentOrder(UUID merchantId,
-                                                long amount,
-                                                String currency,
-                                                String idempotencyKey) {
+    public PaymentOrderResponse createPaymentOrder(UUID merchantId,
+                                                   long amount,
+                                                   String currency,
+                                                   String idempotencyKey) {
 
         validateCreatePayment(amount, currency, idempotencyKey);
 
@@ -64,7 +76,7 @@ public class PaymentOrderService {
         });
 
         if(newPayment != null){
-            return newPayment;
+            return PaymentOrderResponse.from(newPayment);
         }
 
         IdempotencyKey usedKey = paymentOrderRepository.findIdempotencyKey(merchantId, idempotencyKey);
@@ -72,7 +84,7 @@ public class PaymentOrderService {
             throw new UnprocessableContentException(messageResolver.getMessage("error.idempotency.key.reused"));
         }
 
-        return paymentOrderRepository.findPaymentOrder(merchantId, usedKey.paymentId());
+        return PaymentOrderResponse.from(paymentOrderRepository.findPaymentOrder(merchantId, usedKey.paymentId()));
     }
 
     private void validateCreatePayment(long amount, String currency, String idempotencyKey) {
@@ -94,29 +106,28 @@ public class PaymentOrderService {
 
         String requestHash = HashUtil.requestHash("authorize", paymentId);
 
-        Boolean isNewKey = transactionTemplate.execute(_ ->{
+        PaymentOrderModel payment = transactionTemplate.execute(_ ->{
             int count = paymentOrderRepository.saveIdempotencyKey(merchant.id(), idempotencyKey, requestHash);
             if(count == 0){
-                return false;
+                return null; // key already used: it is a retry
             }
 
-
-            int updated = paymentOrderRepository.authorizing(
+            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+                    merchant.id(),
                     paymentId,
-                    PaymentOrderStatus.AUTHORIZING,
-                    merchant.id()
+                    PaymentOrderStatus.CREATED,
+                    PaymentOrderStatus.AUTHORIZING
             );
 
-            if(updated == 0) throw new ConflictException(messageResolver.getMessage("error.payment.status.invalid"));
-
+            checkUpdatedPaymentOrFail(merchant, paymentId, updated);
 
             paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.AUTHORIZING);
             paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
 
-            return true;
+            return updated.get();
         });
 
-        if(!isNewKey){
+        if(payment == null){
 
             // A retry: answer with the result of the first call, without calling the bank again
             IdempotencyKey usedKey = paymentOrderRepository.findIdempotencyKey(merchant.id(), idempotencyKey);
@@ -124,7 +135,6 @@ public class PaymentOrderService {
                 throw new UnprocessableContentException(messageResolver.getMessage("error.idempotency.key.reused"));
             }
 
-            // Read it again: the first call may have changed the payment since the read above
             PaymentOrderModel currentPayment = paymentOrderRepository.findPaymentOrder(merchant.id(), usedKey.paymentId());
             if(currentPayment.status() == PaymentOrderStatus.AUTHORIZING){
                 throw new ConflictException(messageResolver.getMessage("error.authorizing"));
@@ -133,34 +143,137 @@ public class PaymentOrderService {
             return AuthorizeResponse.from(currentPayment);
         }
 
-        // on implementing this also let's start the fraud check
-        // 5. Call the acquirer. Card from the request, amount from the saved payment.
-        // Until that is built, NoAnswer is the safe placeholder: it never approves or fails a payment
-        AcquirerAnswer answer = new AcquirerAnswer.NoAnswer();
 
-        // save bank response
-        transactionTemplate.executeWithoutResult(_ -> {
-            switch(answer) {
-                case AcquirerAnswer.Approved(String acquirerReference) ->
-                        saveAuthorizationResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZED, acquirerReference);
-                case AcquirerAnswer.Declined _ ->
-                        saveAuthorizationResult(merchant.id(), paymentId, PaymentOrderStatus.FAILED, null);
-                // The bank may have approved it: save nothing, so the payment stays AUTHORIZING
-                case AcquirerAnswer.NoAnswer _ -> { }
-            }
-        });
+        // No transaction is open here: the bank can take seconds
+        AcquirerAnswer answer = acquirer.authorize(new AuthorizationRequest(
+                paymentId,
+                payment.amount(),
+                payment.currency(),
+                request.cardNumber(),
+                request.expiryMonth(),
+                request.expiryYear(),
+                request.cvc()
+        ));
 
-        return AuthorizeResponse.from(paymentOrderRepository.findPaymentOrder(merchant.id(), paymentId));
+
+        PaymentOrderModel result = switch(answer) {
+            case AcquirerAnswer.Approved(String acquirerReference) ->
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.AUTHORIZED, acquirerReference);
+
+            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.FAILED, null);
+
+            // The bank may have approved it: save nothing, so the payment stays AUTHORIZING
+            case AcquirerAnswer.NoAnswer _ -> payment;
+        };
+
+        return AuthorizeResponse.from(result);
     }
 
-    private void saveAuthorizationResult(UUID merchantId, UUID paymentId, PaymentOrderStatus result, String acquirerReference) {
-        int updated = paymentOrderRepository.saveAuthorizationResult(merchantId, paymentId, result, acquirerReference);
-        if(updated == 0){
-            // Only this call moves a payment out of AUTHORIZING, so this is a bug and not a wrong request
-            throw new IllegalStateException("Payment %s is no longer AUTHORIZING".formatted(paymentId));
+    public CaptureResponse capturePayment(AuthenticatedMerchant merchant, UUID paymentId, String idempotencyKey) {
+
+        if(!IdempotencyKey.validKey(idempotencyKey)){
+            throw new BadRequestException(messageResolver.getMessage("error.idempotency.key.invalid"));
         }
 
-        paymentOrderRepository.savePaymentEvent(paymentId, result);
+        String requestHash = HashUtil.requestHash("capture", paymentId);
+
+        PaymentOrderModel payment = transactionTemplate.execute(_ -> {
+
+            int count = paymentOrderRepository.saveIdempotencyKey(merchant.id(), idempotencyKey, requestHash);
+            if(count == 0){
+                return null;
+            }
+
+            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+                    merchant.id(),
+                    paymentId,
+                    PaymentOrderStatus.AUTHORIZED,
+                    PaymentOrderStatus.CAPTURING
+            );
+
+            checkUpdatedPaymentOrFail(merchant, paymentId, updated);
+
+            paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.CAPTURING);
+            paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
+
+            return updated.get();
+        });
+
+        if(payment == null){
+
+            // A retry: answer with what the first request did, without calling the bank again
+            IdempotencyKey usedKey = paymentOrderRepository.findIdempotencyKey(merchant.id(), idempotencyKey);
+            if(!usedKey.requestHash().equals(requestHash)){
+                throw new UnprocessableContentException(messageResolver.getMessage("error.idempotency.key.reused"));
+            }
+
+            PaymentOrderModel currentPayment = paymentOrderRepository.findPaymentOrder(merchant.id(), usedKey.paymentId());
+            if(currentPayment.status() == PaymentOrderStatus.CAPTURING){
+                throw new ConflictException(messageResolver.getMessage("error.capturing"));
+            }
+
+            return CaptureResponse.from(currentPayment);
+        }
+
+        // No transaction is open here: the bank can take seconds
+        AcquirerAnswer answer = acquirer.capture(new CaptureRequest(
+                paymentId,
+                payment.acquirerReference(),
+                payment.amount(),
+                payment.currency()
+        ));
+
+        PaymentOrderModel result = switch(answer) {
+            // No reference to save: the payment keeps its authorization's, which void and refund send to the bank
+            case AcquirerAnswer.Approved _ ->
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.CAPTURING, PaymentOrderStatus.CAPTURED, null);
+
+            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.CAPTURING, PaymentOrderStatus.FAILED, null);
+
+            // The bank may have taken the money: save nothing, so the payment stays CAPTURING
+            case AcquirerAnswer.NoAnswer _ -> payment;
+        };
+
+        return CaptureResponse.from(result);
+    }
+
+    private void checkUpdatedPaymentOrFail(AuthenticatedMerchant merchant,
+                                           UUID paymentId,
+                                           Optional<PaymentOrderModel> updated) {
+        if(updated.isEmpty()){
+            paymentOrderRepository.findPaymentOrder(merchant.id(), paymentId); // throws a 404 if it doesn't exist
+            throw new ConflictException(messageResolver.getMessage("error.payment.status.invalid"));
+        }
+    }
+
+
+    public RefundResponse refundPayment(AuthenticatedMerchant merchant, UUID paymentId, String idempotencyKey) {
+        return null;
+    }
+
+
+
+    private PaymentOrderModel saveResult(UUID merchantId,
+                                         UUID paymentId,
+                                         PaymentOrderStatus waiting,
+                                         PaymentOrderStatus result,
+                                         @Nullable String acquirerReference) {
+
+        return transactionTemplate.execute(_ -> {
+            PaymentOrderModel updated = paymentOrderRepository.moveStatus(
+                    merchantId,
+                    paymentId,
+                    waiting,
+                    result,
+                    acquirerReference
+            ).orElseThrow(() -> new IllegalStateException("Payment %s is no longer %s".formatted(paymentId, waiting)));
+
+            paymentOrderRepository.savePaymentEvent(paymentId, result);
+
+            return updated;
+        });
     }
 
     private void validateAuthorization(AuthorizeRequest request, String idempotencyKey) {

@@ -31,7 +31,7 @@
 - A timeout after the request was sent is an unknown outcome, not a decline: the issuer may have approved it.
 - Never retry an unknown outcome at another acquirer, because that can charge twice. Resolve it first (status check or reversal).
 - Fail over to another acquirer only when the first one provably never received the request (for example, the connection was refused).
-- Simulated acquirers misbehave on purpose and are deterministic (seeded), so tests can reproduce every failure.
+- Failures (timeout, slow or duplicate answer) come from a fake `Acquirer` in the test code, never from a bank's test environment, so a test can repeat each one. Never send a load test to a bank's test environment.
 
 ## Ledger
 

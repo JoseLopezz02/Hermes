@@ -1,0 +1,34 @@
+$kind: http-request
+name: Authorize without 3D Secure → SIS0218
+description: What the gateway sends today. This shop only accepts payments with 3D Secure.
+method: POST
+url: '{{redsysUrl}}/trataPeticionREST'
+order: 1000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "DS_MERCHANT_MERCHANTCODE": "{{redsysMerchantCode}}",
+      "DS_MERCHANT_TERMINAL": "1",
+      "DS_MERCHANT_TRANSACTIONTYPE": "1",
+      "DS_MERCHANT_ORDER": "NEW",
+      "DS_MERCHANT_AMOUNT": "100",
+      "DS_MERCHANT_CURRENCY": "978",
+      "DS_MERCHANT_PAN": "{{cardApproved}}",
+      "DS_MERCHANT_EXPIRYDATE": "4912",
+      "DS_MERCHANT_CVV2": "123"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const answer = JSON.parse(pm.variables.get("redsysAnswer"));
+
+      pm.test("SIS0218, the payment is not secure", () => {
+          pm.expect(answer.errorCode).to.eql("SIS0218");
+      });

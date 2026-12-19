@@ -1,0 +1,50 @@
+$kind: http-request
+name: The same order again → SIS0051
+description: 'The first one was approved, and Redsys still answers with an error. So after SIS0051 the gateway can''t say FAILED: the money may be held.'
+method: POST
+url: '{{redsysUrl}}/trataPeticionREST'
+order: 4000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "DS_MERCHANT_MERCHANTCODE": "{{redsysMerchantCode}}",
+      "DS_MERCHANT_TERMINAL": "1",
+      "DS_MERCHANT_TRANSACTIONTYPE": "1",
+      "DS_MERCHANT_ORDER": "{{redsysOrder}}",
+      "DS_MERCHANT_AMOUNT": "100",
+      "DS_MERCHANT_CURRENCY": "978",
+      "DS_MERCHANT_PAN": "{{cardApproved}}",
+      "DS_MERCHANT_EXPIRYDATE": "4912",
+      "DS_MERCHANT_CVV2": "123",
+      "DS_MERCHANT_EMV3DS": {
+        "threeDSInfo": "AuthenticationData",
+        "protocolVersion": "{{redsysProtocolVersion}}",
+        "threeDSServerTransID": "{{redsysThreeDSServerTransID}}",
+        "threeDSCompInd": "N",
+        "notificationURL": "https://example.com/3ds",
+        "browserAcceptHeader": "text/html",
+        "browserUserAgent": "Mozilla/5.0",
+        "browserJavaEnabled": "false",
+        "browserJavascriptEnabled": "true",
+        "browserLanguage": "es-ES",
+        "browserColorDepth": "24",
+        "browserScreenHeight": "900",
+        "browserScreenWidth": "1440",
+        "browserTZ": "-60"
+      }
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const answer = JSON.parse(pm.variables.get("redsysAnswer"));
+
+      pm.test("SIS0051, repeated order", () => {
+          pm.expect(answer.errorCode).to.eql("SIS0051");
+      });

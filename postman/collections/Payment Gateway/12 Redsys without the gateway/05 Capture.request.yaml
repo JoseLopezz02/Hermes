@@ -1,0 +1,31 @@
+$kind: http-request
+name: Capture → 0900
+description: 'Takes the held money (type 2, confirmation). It needs no card: the order number is enough. The approval code is 0900 here, not 0000.'
+method: POST
+url: '{{redsysUrl}}/trataPeticionREST'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "DS_MERCHANT_MERCHANTCODE": "{{redsysMerchantCode}}",
+      "DS_MERCHANT_TERMINAL": "1",
+      "DS_MERCHANT_TRANSACTIONTYPE": "2",
+      "DS_MERCHANT_ORDER": "{{redsysOrder}}",
+      "DS_MERCHANT_AMOUNT": "100",
+      "DS_MERCHANT_CURRENCY": "978"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const answer = JSON.parse(pm.variables.get("redsysAnswer"));
+
+      pm.test("0900, captured", () => {
+          pm.expect(answer.Ds_Response).to.eql("0900");
+      });

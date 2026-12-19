@@ -5,7 +5,7 @@
 - Every failure the system handles has a test that proves it, and a line in the README's failure catalogue: the failure, how the system handles it, and the test's name.
 - Money paths get concurrency tests: two or more threads doing the same thing at the same time (double refund, double capture, the same idempotency key twice). The rate limiter gets them too (`security.md`).
 - The load test and its targets are in `performance.md`.
-- Failure tests use the simulated acquirers' failure modes: timeout after sending, slow answer, duplicate answer, decline, unknown outcome.
+- Failure tests use a small fake `Acquirer` in the test code (the app has no simulated bank since 2026-12-16): timeout after sending, slow answer, duplicate answer, decline, unknown outcome.
 - `ArchitectureTest` (ArchUnit) keeps `domain/` free of Spring.
 - WireMock for acquirer calls once acquirers talk HTTP.
 - Before saying something works, run `./mvnw test` and report the result as it is.

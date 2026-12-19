@@ -1,0 +1,60 @@
+$kind: collection
+name: 12 Redsys without the gateway
+description: |-
+  Calls Redsys's public test environment directly, to see what the bank expects and answers. The backend doesn't have to run. No real money.
+
+  - The body of each request is the payment in plain JSON. The script of this folder signs it and sends Redsys's envelope (`Ds_MerchantParameters`, `Ds_Signature`), so the code that Postman generates (cURL) doesn't work outside Postman.
+  - Read the decoded answer in the **Visualize** tab of the response, or in the console.
+  - An approval takes about 5 seconds.
+  - Never use a real card here, and never run a load test against this bank.
+order: 12000
+auth:
+  type: noauth
+scripts:
+  - type: http:beforeRequest
+    language: text/javascript
+    code: |-
+      // Signs the body as RedsysSignature does in the backend, and puts it in Redsys's envelope
+      const cryptoJs = require("crypto-js");
+      const { Base64, Hex, Utf8 } = cryptoJs.enc;
+      const base64Url = bytes => bytes.toString(Base64).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+      const payment = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));
+
+      // "NEW" starts another payment. The next requests use the same order number
+      if (payment.DS_MERCHANT_ORDER === "NEW") {
+          const fourDigits = Math.floor(1000 + Math.random() * 9000);
+          payment.DS_MERCHANT_ORDER = fourDigits + pm.variables.replaceIn("{{$guid}}").slice(0, 8);
+          pm.collectionVariables.set("redsysOrder", payment.DS_MERCHANT_ORDER);
+      }
+
+      const sign = (order, parameters) => {
+          const key = Utf8.parse((pm.environment.get("redsysSecretKey") + "0".repeat(16)).slice(0, 16));
+          const orderKey = cryptoJs.AES.encrypt(order, key, { iv: Hex.parse("0".repeat(32)) }).ciphertext.toString(Base64);
+          return base64Url(cryptoJs.HmacSHA512(parameters, Utf8.parse(orderKey)));
+      };
+
+      const parameters = base64Url(Utf8.parse(JSON.stringify(payment)));
+      pm.request.body.update({
+          mode: "raw",
+          raw: JSON.stringify({
+              Ds_SignatureVersion: "HMAC_SHA512_V2",
+              Ds_MerchantParameters: parameters,
+              Ds_Signature: sign(payment.DS_MERCHANT_ORDER, parameters)
+          })
+      });
+  - type: http:afterResponse
+    language: text/javascript
+    code: |-
+      // Decodes the answer, so you can read it in Visualize and in the console
+      const { Base64, Utf8 } = require("crypto-js").enc;
+      const fromBase64Url = text => Base64.parse(text.replace(/-/g, "+").replace(/_/g, "/")).toString(Utf8);
+
+      const message = pm.response.json();
+      const answer = message.Ds_MerchantParameters
+          ? JSON.parse(fromBase64Url(message.Ds_MerchantParameters))
+          : message; // an error is not encoded and has no signature
+
+      pm.variables.set("redsysAnswer", JSON.stringify(answer));
+      console.log("Redsys answered", answer);
+      pm.visualizer.set("<pre>{{answer}}</pre>", { answer: JSON.stringify(answer, null, 2) });

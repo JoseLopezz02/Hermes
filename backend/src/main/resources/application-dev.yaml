@@ -1,6 +1,9 @@
 spring:
   application:
     name: payment-gateway
+  config:
+    # Local keys, never committed. docker-compose-dev.yaml reads the same file.
+    import: "optional:file:../.env[.properties]"
 
   flyway:
     # A misnamed migration (V1_init.sql, one underscore) fails at startup instead of being skipped silently.
@@ -20,6 +23,12 @@ spring:
           - postgres
           - redis
           - kafka
+  http:
+    clients:
+      # Spring Boot waits without a limit by default. Redsys's test environment has taken more than 5 s
+      # to approve a payment, and after a timeout nobody knows if the money is held: don't make it short.
+      connect-timeout: 3s
+      read-timeout: 20s
 
 app:
     domain: "localhost:8080"
@@ -29,10 +38,14 @@ app:
       window: 1s
 
     acquirer:
-      provider: simulated # which bank answers; without this line there is no bank
-      timeout: 5s # how long the gateway waits for the bank, whichever it is
-      simulated:
-        slow-answer: 3s # the slow test card; must be shorter than the timeout
+      provider: redsys
+      redsys:
+        # The test environment and its public shop, the same for everyone:
+        # https://pagosonline.redsys.es/desarrolladores-inicio/integrate-con-nosotros/tarjetas-y-entornos-de-prueba/
+        url: https://sis-t.redsys.es:25443/sis/rest
+        merchant-code: 999008881
+        terminal: 1
+        secret-key: ${REDSYS_SECRET_KEY}
 
     cache:
       key-version: 1

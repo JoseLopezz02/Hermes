@@ -5,8 +5,14 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.UUID;
 
-/** @param amount in minor units of the currency */
-public record AuthorizationRequest(UUID paymentId, long amount, String currency, String cardNumber) {
+
+public record AuthorizationRequest(UUID paymentId,
+                                   long amount,
+                                   String currency,
+                                   String cardNumber,
+                                   int expiryMonth,
+                                   int expiryYear,
+                                   String cvc) {
 
     /** A record prints every field by default, and a full card number must never reach a log. */
     @Override

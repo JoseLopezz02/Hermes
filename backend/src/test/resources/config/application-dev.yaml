@@ -1,0 +1,4 @@
+# Added on top of src/main/resources/application-dev.yaml, only in tests.
+app:
+  acquirer:
+    provider: fake # FakeAcquirer: no test may call a real bank, not even its test environment

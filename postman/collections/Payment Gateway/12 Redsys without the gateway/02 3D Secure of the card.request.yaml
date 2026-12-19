@@ -1,0 +1,42 @@
+$kind: http-request
+name: 3D Secure of the card → version and id
+description: The first of the two calls of a payment with 3D Secure. It asks which version the card uses. Nothing is authorized yet.
+method: POST
+url: '{{redsysUrl}}/iniciaPeticionREST'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "DS_MERCHANT_MERCHANTCODE": "{{redsysMerchantCode}}",
+      "DS_MERCHANT_TERMINAL": "1",
+      "DS_MERCHANT_TRANSACTIONTYPE": "1",
+      "DS_MERCHANT_ORDER": "NEW",
+      "DS_MERCHANT_AMOUNT": "100",
+      "DS_MERCHANT_CURRENCY": "978",
+      "DS_MERCHANT_PAN": "{{cardApproved}}",
+      "DS_MERCHANT_EXPIRYDATE": "4912",
+      "DS_MERCHANT_CVV2": "123",
+      "DS_MERCHANT_EMV3DS": {
+        "threeDSInfo": "CardData"
+      }
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const answer = JSON.parse(pm.variables.get("redsysAnswer"));
+
+      pm.test("Redsys gives the version and the id of 3D Secure", () => {
+          pm.expect(answer.Ds_EMV3DS.threeDSInfo).to.eql("CardConfiguration");
+          pm.expect(answer.Ds_EMV3DS.threeDSServerTransID).to.be.a("string");
+      });
+
+      // The next request needs both
+      pm.collectionVariables.set("redsysProtocolVersion", answer.Ds_EMV3DS.protocolVersion);
+      pm.collectionVariables.set("redsysThreeDSServerTransID", answer.Ds_EMV3DS.threeDSServerTransID);

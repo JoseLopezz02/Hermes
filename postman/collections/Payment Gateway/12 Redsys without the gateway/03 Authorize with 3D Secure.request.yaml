@@ -1,0 +1,50 @@
+$kind: http-request
+name: Authorize with 3D Secure → 0000
+description: 'The second call: the same payment, with the data of the shopper''s browser. This card needs no confirmation from the shopper (frictionless).'
+method: POST
+url: '{{redsysUrl}}/trataPeticionREST'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "DS_MERCHANT_MERCHANTCODE": "{{redsysMerchantCode}}",
+      "DS_MERCHANT_TERMINAL": "1",
+      "DS_MERCHANT_TRANSACTIONTYPE": "1",
+      "DS_MERCHANT_ORDER": "{{redsysOrder}}",
+      "DS_MERCHANT_AMOUNT": "100",
+      "DS_MERCHANT_CURRENCY": "978",
+      "DS_MERCHANT_PAN": "{{cardApproved}}",
+      "DS_MERCHANT_EXPIRYDATE": "4912",
+      "DS_MERCHANT_CVV2": "123",
+      "DS_MERCHANT_EMV3DS": {
+        "threeDSInfo": "AuthenticationData",
+        "protocolVersion": "{{redsysProtocolVersion}}",
+        "threeDSServerTransID": "{{redsysThreeDSServerTransID}}",
+        "threeDSCompInd": "N",
+        "notificationURL": "https://example.com/3ds",
+        "browserAcceptHeader": "text/html",
+        "browserUserAgent": "Mozilla/5.0",
+        "browserJavaEnabled": "false",
+        "browserJavascriptEnabled": "true",
+        "browserLanguage": "es-ES",
+        "browserColorDepth": "24",
+        "browserScreenHeight": "900",
+        "browserScreenWidth": "1440",
+        "browserTZ": "-60"
+      }
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const answer = JSON.parse(pm.variables.get("redsysAnswer"));
+
+      pm.test("0000, approved", () => {
+          pm.expect(answer.Ds_Response).to.eql("0000");
+      });
