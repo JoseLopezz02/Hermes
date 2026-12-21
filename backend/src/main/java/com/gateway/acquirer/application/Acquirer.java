@@ -15,4 +15,16 @@ public interface Acquirer {
      * been taken. {@link AcquirerAnswer.Approved} means it was taken.
      */
     AcquirerAnswer capture(CaptureRequest request);
+
+    /**
+     * Asks the bank to release what {@link #authorize} held, before any capture: our void. The same
+     * rules: never inside a database transaction, and a timeout is {@link AcquirerAnswer.NoAnswer}, because
+     * the hold may already be gone. {@link AcquirerAnswer.Approved} means it was released.
+     */
+    AcquirerAnswer cancel(CancelRequest request);
+
+    /**
+     * Asks the bank to return certain amount the client did requested on a payment order.
+     */
+    AcquirerAnswer refund(RefundRequest refundRequest);
 }

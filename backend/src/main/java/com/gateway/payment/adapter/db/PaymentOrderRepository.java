@@ -3,10 +3,12 @@ package com.gateway.payment.adapter.db;
 import com.gateway.payment.domain.IdempotencyKey;
 import com.gateway.payment.domain.PaymentOrderModel;
 import com.gateway.payment.domain.PaymentOrderStatus;
+import com.gateway.payment.domain.RefundStatus;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -131,5 +133,32 @@ public class PaymentOrderRepository {
                 .param("from", from.name())
                 .query(PaymentOrderModel.class)
                 .optional();
+    }
+
+    public UUID saveRefund(UUID paymentId, long amount, RefundStatus status) {
+        return jdbcClient.sql("""
+                    INSERT INTO payment_refund (payment_order_id, amount, status)
+                        VALUES (:paymentId, :amount, :status)
+                    RETURNING id
+                """)
+                .param("paymentId", paymentId)
+                .param("amount", amount)
+                .param("status", status.name())
+                .query(UUID.class)
+                .single();
+    }
+
+
+    public boolean moveRefundStatus(UUID refundId, RefundStatus from, RefundStatus to) {
+        return jdbcClient.sql("""
+                    UPDATE payment_refund
+                        SET status = :to
+                    WHERE id = :refundId
+                      AND status = :from
+                """)
+                .param("to", to.name())
+                .param("refundId", refundId)
+                .param("from", from.name())
+                .update() == 1;
     }
 }

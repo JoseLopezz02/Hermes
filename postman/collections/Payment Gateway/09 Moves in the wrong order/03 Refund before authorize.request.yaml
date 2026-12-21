@@ -6,6 +6,14 @@ order: 3000
 headers:
   - key: Idempotency-Key
     value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000
+    }
 scripts:
   - type: afterResponse
     language: text/javascript

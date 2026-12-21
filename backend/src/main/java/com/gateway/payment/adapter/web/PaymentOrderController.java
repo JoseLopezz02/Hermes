@@ -3,10 +3,8 @@ package com.gateway.payment.adapter.web;
 import com.gateway.config.security.AuthenticatedMerchant;
 import com.gateway.payment.adapter.web.request.AuthorizeRequest;
 import com.gateway.payment.adapter.web.request.CreatePaymentRequest;
-import com.gateway.payment.adapter.web.response.AuthorizeResponse;
-import com.gateway.payment.adapter.web.response.CaptureResponse;
-import com.gateway.payment.adapter.web.response.PaymentOrderResponse;
-import com.gateway.payment.adapter.web.response.RefundResponse;
+import com.gateway.payment.adapter.web.request.RefundRequest;
+import com.gateway.payment.adapter.web.response.*;
 import com.gateway.payment.application.PaymentOrderService;
 import com.gateway.payment.domain.IdempotencyKey;
 import org.springframework.http.HttpStatus;
@@ -75,10 +73,23 @@ public class PaymentOrderController {
                                                  AuthenticatedMerchant merchant,
                                                  @PathVariable UUID id,
                                                  @RequestHeader(IdempotencyKey.IDEMPOTENCY_HEADER)
-                                                 String idempotencyKey){
+                                                 String idempotencyKey,
+                                                 @RequestBody RefundRequest request){
 
-        RefundResponse refund = paymentOrderService.refundPayment(merchant, id, idempotencyKey);
+        RefundResponse refund = paymentOrderService.refundPayment(merchant, id, idempotencyKey, request);
         return ResponseEntity.status(HttpStatus.OK).body(refund);
+    }
+
+    @PostMapping("/payment/{id}/void")
+    public ResponseEntity<VoidResponse> voidPayment(@AuthenticationPrincipal(errorOnInvalidType = true)
+                                                    AuthenticatedMerchant merchant,
+                                                    @PathVariable UUID id,
+                                                    @RequestHeader(IdempotencyKey.IDEMPOTENCY_HEADER)
+                                                    String idempotencyKey){
+
+
+        VoidResponse voidPayment = paymentOrderService.voidPayment(merchant, id, idempotencyKey);
+        return ResponseEntity.status(HttpStatus.OK).body(voidPayment);
     }
 
 

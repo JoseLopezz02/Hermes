@@ -3,6 +3,8 @@ package com.gateway.acquirer.adapter.redsys;
 import com.gateway.acquirer.application.Acquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
+import com.gateway.acquirer.application.CancelRequest;
+import com.gateway.acquirer.application.RefundRequest;
 import com.gateway.acquirer.application.CaptureRequest;
 import com.gateway.http.ExternalApiService;
 import com.gateway.logging.LogReason;
@@ -84,9 +86,43 @@ public class RedsysAcquirer implements Acquirer {
     public AcquirerAnswer capture(CaptureRequest request) {
         String order = request.acquirerReference(); // the preauthorization's order: Approved gave it
 
-        Map<String, Object> parameters = commonParameters(RedsysOperation.CONFIRMATION, order, request.amount(), request.currency());
+        Map<String, Object> parameters = commonParameters(
+                RedsysOperation.CONFIRMATION,
+                order,
+                request.amount(),
+                request.currency()
+        );
 
         return call(request.paymentId(), order, RedsysOperation.CONFIRMATION, parameters);
+    }
+
+    /** A cancellation of the preauthorization: the same order and amount, no card, like the capture. */
+    @Override
+    public AcquirerAnswer cancel(CancelRequest request) {
+        String order = request.acquirerReference(); // the preauthorization's order: Approved gave it
+
+        Map<String, Object> parameters = commonParameters(
+                RedsysOperation.CANCELLATION,
+                order,
+                request.amount(),
+                request.currency()
+        );
+
+        return call(request.paymentId(), order, RedsysOperation.CANCELLATION, parameters);
+    }
+
+    @Override
+    public AcquirerAnswer refund(RefundRequest request) {
+        String order = request.acquirerReference();
+
+        Map<String, Object> parameters = commonParameters(
+                RedsysOperation.REFUND,
+                order,
+                request.amount(),
+                request.currency()
+        );
+
+        return call(request.paymentId(), order, RedsysOperation.REFUND, parameters);
     }
 
     private AcquirerAnswer call(UUID paymentId, String order, RedsysOperation operation, Map<String, Object> parameters) {

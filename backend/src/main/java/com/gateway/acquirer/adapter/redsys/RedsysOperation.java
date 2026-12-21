@@ -10,7 +10,14 @@ public enum RedsysOperation {
     PREAUTHORIZATION("1"),
 
     /** Takes the amount that a preauthorization held: our capture. */
-    CONFIRMATION("2");
+    CONFIRMATION("2"),
+
+    /** Returns money to the card after a payment was taken: our refund. */
+    REFUND("3"),
+
+    /** Releases the amount that a preauthorization held: our void. */
+    CANCELLATION("9");
+
 
     public final String transactionType;
 
@@ -19,14 +26,13 @@ public enum RedsysOperation {
     }
 
     /**
-     * 0000 to 0099 approves a preauthorization, and 0900 a confirmation. With 0000 to 0099 for every
-     * operation, a capture that took the money would be read as declined (0900 checked against the
-     * test environment on 2026-12-16, Postman folder 12).
+     * 0000 to 0099 approves a preauthorization, 0900 a confirmation and 0400 a cancellation.
      */
     boolean isYes(int response) {
         return switch (this) {
             case PREAUTHORIZATION -> response <= 99;
-            case CONFIRMATION -> response == 900;
+            case CONFIRMATION, REFUND -> response == 900;
+            case CANCELLATION -> response == 400;
         };
     }
 }

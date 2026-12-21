@@ -8,7 +8,7 @@
 
 ## Money
 
-- Amounts are a `long` in minor units plus an ISO 4217 currency code (`EUR`, 10000 = €100.00). Never `double` or `float`.
+- Amounts are a `long` in minor units plus an ISO 4217 currency code (`EUR`, 10000 = €100.00). Never `double` or `float`. Request records read the amount as `BigDecimal` and convert it once with `longValueExact()` (José, 2026-12-20); from there on it is a `long`.
 - Don't assume 2 decimals: the number of minor units depends on the currency (JPY has 0).
 - Overflow must fail, not wrap: use `Math.addExact`, `Math.subtractExact` and `Math.multiplyExact`.
 - Never add amounts in different currencies.

@@ -6,6 +6,14 @@ order: 7000
 headers:
   - key: Idempotency-Key
     value: '{{$guid}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 10000
+    }
 auth:
   type: bearer
   credentials:

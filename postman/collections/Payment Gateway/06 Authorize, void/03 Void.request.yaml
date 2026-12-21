@@ -1,5 +1,5 @@
 $kind: http-request
-name: Void → VOID
+name: Void → VOIDED
 method: POST
 url: '{{baseUrl}}/api/v1/payment/{{paymentId}}/void'
 order: 3000
@@ -10,7 +10,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test("Status VOID", () => {
+      pm.test("Status VOIDED", () => {
           pm.response.to.be.success;
-          pm.expect(pm.response.json().status).to.eql("VOID");
+          pm.expect(pm.response.json().status).to.eql("VOIDED");
       });

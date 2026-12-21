@@ -25,7 +25,9 @@ import org.springframework.web.client.RestClient;
 
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
+import com.gateway.acquirer.application.CancelRequest;
 import com.gateway.acquirer.application.CaptureRequest;
+import com.gateway.acquirer.application.RefundRequest;
 import com.gateway.http.ExternalApiService;
 import com.gateway.logging.LogLevel;
 import com.gateway.logging.LogReason;
@@ -259,6 +261,104 @@ class RedsysAcquirerTest {
 		assertThat(receivedBody).as("Redsys did receive the capture").isNotEmpty();
 	}
 
+	/** The void is a cancellation: no card, the order of the preauthorization, the amount it held. */
+	@Test
+	void sendsASignedCancellationWithoutCard() {
+		answer = signedAnswer(ORDER, "0400");
+
+		cancel();
+
+		JsonNode message = jsonMapper.readTree(receivedBody);
+		String parameters = message.path("Ds_MerchantParameters").asString();
+		assertThat(receivedPath).isEqualTo("/sis/rest/trataPeticionREST");
+		assertThat(signature.isValid(ORDER, parameters, message.path("Ds_Signature").asString())).isTrue();
+		assertThat(jsonMapper.readTree(Base64.getUrlDecoder().decode(parameters))).isEqualTo(jsonMapper.readTree("""
+				{
+					"DS_MERCHANT_MERCHANTCODE": "999008881",
+					"DS_MERCHANT_TERMINAL": "1",
+					"DS_MERCHANT_TRANSACTIONTYPE": "9",
+					"DS_MERCHANT_ORDER": "%s",
+					"DS_MERCHANT_AMOUNT": "10000",
+					"DS_MERCHANT_CURRENCY": "978"
+				}
+				""".formatted(ORDER)));
+	}
+
+	/** What Redsys's test environment answered to the cancellation of an approved preauthorization (2026-12-16). */
+	@Test
+	void aCancellationAnswered0400ReleasedTheHold() {
+		answer = signedAnswer(ORDER, "0400");
+
+		assertThat(cancel()).isEqualTo(new AcquirerAnswer.Approved(ORDER));
+		verifyNoInteractions(systemLogWriter);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0000", "0900" })
+	void theYesOfAnotherOperationDoesNotCancel(String response) {
+		answer = signedAnswer(ORDER, response);
+
+		assertThat(cancel()).isEqualTo(new AcquirerAnswer.Declined(response));
+	}
+
+	/** Redsys may have released the hold: this is not a no. */
+	@Test
+	void aCancellationTimeoutIsAnUnknownOutcome() {
+		silent = true;
+
+		assertThat(cancel()).isEqualTo(new AcquirerAnswer.NoAnswer());
+		assertThat(receivedBody).as("Redsys did receive the cancellation").isNotEmpty();
+	}
+
+	/** The refund is a return (type 3): no card, the order of the preauthorization, the amount to give back. */
+	@Test
+	void sendsASignedRefundWithoutCard() {
+		answer = signedAnswer(ORDER, "0900");
+
+		refund();
+
+		JsonNode message = jsonMapper.readTree(receivedBody);
+		String parameters = message.path("Ds_MerchantParameters").asString();
+		assertThat(receivedPath).isEqualTo("/sis/rest/trataPeticionREST");
+		assertThat(signature.isValid(ORDER, parameters, message.path("Ds_Signature").asString())).isTrue();
+		assertThat(jsonMapper.readTree(Base64.getUrlDecoder().decode(parameters))).isEqualTo(jsonMapper.readTree("""
+				{
+					"DS_MERCHANT_MERCHANTCODE": "999008881",
+					"DS_MERCHANT_TERMINAL": "1",
+					"DS_MERCHANT_TRANSACTIONTYPE": "3",
+					"DS_MERCHANT_ORDER": "%s",
+					"DS_MERCHANT_AMOUNT": "10000",
+					"DS_MERCHANT_CURRENCY": "978"
+				}
+				""".formatted(ORDER)));
+	}
+
+	/** What Redsys's test environment answered to a refund (2026-12-16, Postman folder 12). */
+	@Test
+	void aRefundAnswered0900ReturnedTheMoney() {
+		answer = signedAnswer(ORDER, "0900");
+
+		assertThat(refund()).isEqualTo(new AcquirerAnswer.Approved(ORDER));
+		verifyNoInteractions(systemLogWriter);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0000", "0400" })
+	void theYesOfAnotherOperationDoesNotRefund(String response) {
+		answer = signedAnswer(ORDER, response);
+
+		assertThat(refund()).isEqualTo(new AcquirerAnswer.Declined(response));
+	}
+
+	/** Redsys may have returned the money: this is not a no. */
+	@Test
+	void aRefundTimeoutIsAnUnknownOutcome() {
+		silent = true;
+
+		assertThat(refund()).isEqualTo(new AcquirerAnswer.NoAnswer());
+		assertThat(receivedBody).as("Redsys did receive the refund").isNotEmpty();
+	}
+
 	/** Redsys takes 12 letters and digits, and recommends that the first 4 are digits. */
 	@Test
 	void theOrderFitsRedsysAndIsAlwaysTheSameForAPayment() {
@@ -290,6 +390,14 @@ class RedsysAcquirerTest {
 
 	private AcquirerAnswer capture() {
 		return acquirer.capture(new CaptureRequest(PAYMENT_ID, ORDER, 10000, "EUR"));
+	}
+
+	private AcquirerAnswer cancel() {
+		return acquirer.cancel(new CancelRequest(PAYMENT_ID, ORDER, 10000, "EUR"));
+	}
+
+	private AcquirerAnswer refund() {
+		return acquirer.refund(new RefundRequest(PAYMENT_ID, ORDER, 10000, "EUR"));
 	}
 
 	private String signedAnswer(String order, String response) {
