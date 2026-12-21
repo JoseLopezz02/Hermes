@@ -30,7 +30,7 @@ description: |-
   These points are not decided yet. If you choose something else, change the requests:
 
   - Capture, void and refund follow the path of authorize: `POST /api/v1/payment/{id}/capture`, `/void` and `/refund`. Capture and void have no body. Refund sends `{"amount": 10000}`: one refund per payment, for the whole amount or part of it, so the amount must be more than 0 and at most the captured one (José, 2026-12-21).
-  - Authorize receives `{"cardNumber": "...", "expiryMonth": 12, "expiryYear": 2030, "cvc": "123"}`.
+  - Authorize receives `{"cardNumber": "...", "expiryMonth": 12, "expiryYear": 2030, "cvc": "123", "browser": {...}}`. The `browser` object holds what the shop's checkout page reads from the shopper's browser for 3D Secure: `acceptHeader`, `userAgent`, `language`, `javaEnabled`, `javascriptEnabled`, `colorDepth`, `screenHeight`, `screenWidth` and `timeZoneOffset` (minutes, as JavaScript's `getTimezoneOffset()`). Every request sends the values that Redsys accepted in folder 12.
   - Every answer about a payment has a `status` field, with a value of `PaymentOrderStatus`.
   - A move that is not allowed answers 400, 409 or 422. A declined card answers 200 or 402. A bank that never answers gives 200, 202 or 504.
 auth:

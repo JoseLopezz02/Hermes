@@ -9,7 +9,6 @@ public enum PaymentOrderStatus {
     CANCELLED,
     REFUNDED,
     REFUNDING,
-    REFUND_FAILED,
     FAILED,
     VOIDING,
     VOIDED

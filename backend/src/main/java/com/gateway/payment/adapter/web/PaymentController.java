@@ -5,7 +5,7 @@ import com.gateway.payment.adapter.web.request.AuthorizeRequest;
 import com.gateway.payment.adapter.web.request.CreatePaymentRequest;
 import com.gateway.payment.adapter.web.request.RefundRequest;
 import com.gateway.payment.adapter.web.response.*;
-import com.gateway.payment.application.PaymentOrderService;
+import com.gateway.payment.application.PaymentService;
 import com.gateway.payment.domain.IdempotencyKey;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,12 +16,12 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1")
-public class PaymentOrderController {
+public class PaymentController {
 
-    private final PaymentOrderService paymentOrderService;
+    private final PaymentService paymentService;
 
-    public PaymentOrderController(PaymentOrderService paymentOrderService) {
-        this.paymentOrderService = paymentOrderService;
+    public PaymentController(PaymentService paymentService) {
+        this.paymentService = paymentService;
     }
 
 
@@ -33,9 +33,9 @@ public class PaymentOrderController {
                                                               @RequestBody CreatePaymentRequest req) {
 
 
-        PaymentOrderResponse payment = paymentOrderService.createPaymentOrder(
+        PaymentOrderResponse payment = paymentService.createPaymentOrder(
                 merchant.id(),
-                req.amount(),
+                paymentService.minorUnits(req.amount()),
                 req.currency(),
                 idempotencyKey
         );
@@ -52,7 +52,7 @@ public class PaymentOrderController {
                                                        @RequestBody AuthorizeRequest request) {
 
 
-        AuthorizeResponse authorize = paymentOrderService.authorizePayment(merchant, idempotencyKey, id, request);
+        AuthorizeResponse authorize = paymentService.authorizePayment(merchant, idempotencyKey, id, request);
         return ResponseEntity.status(HttpStatus.OK).body(authorize);
     }
 
@@ -63,7 +63,7 @@ public class PaymentOrderController {
                                                    @RequestHeader(IdempotencyKey.IDEMPOTENCY_HEADER)
                                                        String idempotencyKey){
 
-        CaptureResponse capture = paymentOrderService.capturePayment(merchant,id, idempotencyKey);
+        CaptureResponse capture = paymentService.capturePayment(merchant,id, idempotencyKey);
         return ResponseEntity.status(HttpStatus.OK).body(capture);
     }
 
@@ -76,7 +76,12 @@ public class PaymentOrderController {
                                                  String idempotencyKey,
                                                  @RequestBody RefundRequest request){
 
-        RefundResponse refund = paymentOrderService.refundPayment(merchant, id, idempotencyKey, request);
+        RefundResponse refund = paymentService.refundPayment(
+                merchant,
+                id,
+                idempotencyKey,
+                paymentService.minorUnits(request.amount())
+        );
         return ResponseEntity.status(HttpStatus.OK).body(refund);
     }
 
@@ -88,9 +93,7 @@ public class PaymentOrderController {
                                                     String idempotencyKey){
 
 
-        VoidResponse voidPayment = paymentOrderService.voidPayment(merchant, id, idempotencyKey);
+        VoidResponse voidPayment = paymentService.voidPayment(merchant, id, idempotencyKey);
         return ResponseEntity.status(HttpStatus.OK).body(voidPayment);
     }
-
-
 }

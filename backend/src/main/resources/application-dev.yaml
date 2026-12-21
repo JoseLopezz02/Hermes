@@ -47,6 +47,12 @@ app:
         terminal: 1
         secret-key: ${REDSYS_SECRET_KEY}
 
+    three-ds:
+      # Where the issuer's page sends the shopper's browser back after a challenge (3D Secure's notificationURL).
+      # Redsys asks for it in every authorization with 3D Secure data, frictionless too. The endpoint doesn't
+      # exist yet: its path is decided with the challenge. The browser posts to it, so localhost works in dev.
+      notification-url: http://localhost:8080/api/3ds/notification
+
     cache:
       key-version: 1
       enabled: true # for temporal testing enable it

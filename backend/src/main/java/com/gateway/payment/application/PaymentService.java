@@ -12,7 +12,6 @@ import com.gateway.exception.ConflictException;
 import com.gateway.exception.UnprocessableContentException;
 import com.gateway.payment.adapter.db.PaymentOrderRepository;
 import com.gateway.payment.adapter.web.request.AuthorizeRequest;
-import com.gateway.payment.adapter.web.request.RefundRequest;
 import com.gateway.payment.adapter.web.response.*;
 import com.gateway.payment.domain.*;
 import com.gateway.util.CardValidationUtil;
@@ -21,12 +20,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class PaymentOrderService {
+public class PaymentService {
 
     private final MessageResolver messageResolver;
     private final PaymentOrderRepository paymentOrderRepository;
@@ -34,11 +34,11 @@ public class PaymentOrderService {
     private final Clock clock;
     private final Acquirer acquirer;
 
-    public PaymentOrderService(MessageResolver messageResolver,
-                               PaymentOrderRepository paymentOrderRepository,
-                               TransactionTemplate transactionTemplate,
-                               Clock clock,
-                               Acquirer acquirer) {
+    public PaymentService(MessageResolver messageResolver,
+                          PaymentOrderRepository paymentOrderRepository,
+                          TransactionTemplate transactionTemplate,
+                          Clock clock,
+                          Acquirer acquirer) {
         this.messageResolver = messageResolver;
         this.paymentOrderRepository = paymentOrderRepository;
         this.transactionTemplate = transactionTemplate;
@@ -134,7 +134,8 @@ public class PaymentOrderService {
         }
 
 
-        // No transaction is open here: the bank can take seconds
+        AuthorizeRequest.Browser browser = request.browser(); // validateAuthorization refused a null one
+
         AcquirerAnswer answer = acquirer.authorize(new AuthorizationRequest(
                 paymentId,
                 payment.amount(),
@@ -142,7 +143,19 @@ public class PaymentOrderService {
                 request.cardNumber(),
                 request.expiryMonth(),
                 request.expiryYear(),
-                request.cvc()
+                request.cvc(),
+
+                new AuthorizationRequest.Browser(
+                        browser.acceptHeader(),
+                        browser.userAgent(),
+                        browser.language(),
+                        browser.javaEnabled(),
+                        browser.javascriptEnabled(),
+                        browser.colorDepth(),
+                        browser.screenHeight(),
+                        browser.screenWidth(),
+                        browser.timeZoneOffset()
+                )
         ));
 
 
@@ -150,10 +163,10 @@ public class PaymentOrderService {
             case AcquirerAnswer.Approved(String acquirerReference) ->
                     saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.AUTHORIZED, acquirerReference);
 
-            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
+            // A challenge holds nothing. FAILED until REQUIRES_ACTION and the shopper's return exist (milestone 3b)
+            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _, AcquirerAnswer.ChallengeRequired _ ->
                     saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.FAILED, null);
 
-            // The bank may have approved it: save nothing, so the payment stays AUTHORIZING
             case AcquirerAnswer.NoAnswer _ -> payment;
         };
 
@@ -216,6 +229,9 @@ public class PaymentOrderService {
 
             // The bank may have taken the money: save nothing, so the payment stays CAPTURING
             case AcquirerAnswer.NoAnswer _ -> payment;
+
+            // Only an authorization can ask for a challenge. Like NoAnswer, this saves nothing
+            case AcquirerAnswer.ChallengeRequired _ -> throw new IllegalStateException("a capture got a 3D Secure challenge");
         };
 
         return CaptureResponse.from(result);
@@ -286,6 +302,9 @@ public class PaymentOrderService {
 
             // The hold may already be gone: save nothing, so the payment stays VOIDING
             case AcquirerAnswer.NoAnswer _ -> payment;
+
+            // Only an authorization can ask for a challenge. Like NoAnswer, this saves nothing
+            case AcquirerAnswer.ChallengeRequired _ -> throw new IllegalStateException("a void got a 3D Secure challenge");
         };
 
         return VoidResponse.from(result);
@@ -296,11 +315,11 @@ public class PaymentOrderService {
     public RefundResponse refundPayment(AuthenticatedMerchant merchant,
                                         UUID paymentId,
                                         String idempotencyKey,
-                                        RefundRequest request) {
+                                        long amount) {
 
-        validateRefund(request, idempotencyKey);
+        validateRefund(amount, idempotencyKey);
 
-        String requestHash = HashUtil.requestHash("refund", paymentId, request.amount());
+        String requestHash = HashUtil.requestHash("refund", paymentId, amount);
 
         StartedRefund started = transactionTemplate.execute(_ ->{
 
@@ -316,14 +335,13 @@ public class PaymentOrderService {
             checkUpdatedPaymentOrFail(merchant, paymentId, updated);
             PaymentOrderModel payment = updated.orElseThrow();
 
-            // Thrown here, it rolls back the key and the move: a refused amount saves nothing
-            if(request.amount() > payment.amount()){
+            if(amount > payment.amount()){
                 throw new BadRequestException(messageResolver.getMessage("error.invalid.refund.amount"));
             }
 
             paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.REFUNDING);
             paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
-            UUID refundId = paymentOrderRepository.saveRefund(paymentId, request.amount(), RefundStatus.REFUNDING);
+            UUID refundId = paymentOrderRepository.saveRefund(paymentId, amount, RefundStatus.REFUNDING);
 
             return new StartedRefund(payment, refundId);
         });
@@ -344,7 +362,7 @@ public class PaymentOrderService {
                 new com.gateway.acquirer.application.RefundRequest(
                         paymentId,
                         started.payment().acquirerReference(),
-                        request.amount(),
+                        amount,
                         started.payment().currency()
                 )
         );
@@ -355,24 +373,29 @@ public class PaymentOrderService {
                     saveRefundResult(merchant.id(), paymentId, started.refundId(),
                             PaymentOrderStatus.REFUNDED, RefundStatus.REFUNDED);
 
+            // The bank kept the money where it was: the payment is CAPTURED again, so the shop can try a new
+            // refund with a new key.
             case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
                     saveRefundResult(merchant.id(), paymentId, started.refundId(),
-                            PaymentOrderStatus.REFUND_FAILED, RefundStatus.FAILED);
+                            PaymentOrderStatus.CAPTURED, RefundStatus.FAILED);
 
             // The money may be back on the card: the payment and its refund both stay REFUNDING
             case AcquirerAnswer.NoAnswer _ -> started.payment();
+
+            // Only an authorization can ask for a challenge. Like NoAnswer, this saves nothing
+            case AcquirerAnswer.ChallengeRequired _ -> throw new IllegalStateException("a refund got a 3D Secure challenge");
         };
 
         return RefundResponse.from(result);
     }
 
 
-    private void validateRefund(RefundRequest request, String idempotencyKey) {
+    private void validateRefund(long amount, String idempotencyKey) {
         if(!IdempotencyKey.validKey(idempotencyKey)){
             throw new BadRequestException(messageResolver.getMessage("error.idempotency.key.invalid"));
         }
 
-        if(request.amount() <= 0){
+        if(amount <= 0){
             throw new BadRequestException(messageResolver.getMessage("error.invalid.refund.amount"));
         }
     }
@@ -454,7 +477,7 @@ public class PaymentOrderService {
             case CAPTURING -> "error.capturing";
             case VOIDING -> "error.voiding";
             case REFUNDING -> "error.refunding";
-            case CREATED, AUTHORIZED, CAPTURED, VOIDED, REFUNDED, REFUND_FAILED, CANCELLED, FAILED ->
+            case CREATED, AUTHORIZED, CAPTURED, VOIDED, REFUNDED, CANCELLED, FAILED ->
                     throw new IllegalArgumentException(waiting + " doesn't wait for the bank");
         };
     }
@@ -482,8 +505,37 @@ public class PaymentOrderService {
             throw new BadRequestException(messageResolver.getMessage("error.invalid.cvc"));
         }
 
+        // Here, before AUTHORIZING is saved: a null found after it would end in a 500 and leave the payment stuck
+        AuthorizeRequest.Browser browser = request.browser();
+        if(browser == null || isBlank(browser.acceptHeader()) || isBlank(browser.userAgent()) || isBlank(browser.language())){
+            throw new BadRequestException(messageResolver.getMessage("error.invalid.browser"));
+        }
+
         if(!IdempotencyKey.validKey(idempotencyKey)){
             throw new BadRequestException(messageResolver.getMessage("error.idempotency.key.invalid"));
+        }
+    }
+
+    private static boolean isBlank(@Nullable String text) {
+        return text == null || text.isBlank();
+    }
+
+
+    /**
+     * The API takes whole minor units (1999 for 19.99 EUR). Read into a long, Jackson turns 19.99 into 19
+     * without an error, so the body arrives as a BigDecimal and is converted here, once. A missing amount,
+     * a fraction or one past a long is a 400 that saves nothing; from here on every amount is a long, becase
+     * we are sure that amount is correctly checked.
+     */
+    public long minorUnits(@Nullable BigDecimal amount) {
+        if (amount == null) {
+            throw new BadRequestException(messageResolver.getMessage("error.invalid.amount"));
+        }
+
+        try {
+            return amount.longValueExact();
+        } catch (ArithmeticException fractionOrOverflow) {
+            throw new BadRequestException(messageResolver.getMessage("error.invalid.amount"));
         }
     }
 }

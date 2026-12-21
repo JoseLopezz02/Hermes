@@ -1,5 +1,7 @@
 package com.gateway.payment.adapter.web.request;
 
 
-public record CreatePaymentRequest(long amount, String currency) {
+import java.math.BigDecimal;
+
+public record CreatePaymentRequest(BigDecimal amount, String currency) {
 }

@@ -12,7 +12,19 @@ public record AuthorizationRequest(UUID paymentId,
                                    String cardNumber,
                                    int expiryMonth,
                                    int expiryYear,
-                                   String cvc) {
+                                   String cvc,
+                                   Browser browser) {
+
+    public record Browser(String acceptHeader,
+                          String userAgent,
+                          String language,
+                          boolean javaEnabled,
+                          boolean javascriptEnabled,
+                          int colorDepth,
+                          int screenHeight,
+                          int screenWidth,
+                          int timeZoneOffset) {
+    }
 
     /** A record prints every field by default, and a full card number must never reach a log. */
     @Override

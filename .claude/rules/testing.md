@@ -7,5 +7,6 @@
 - The load test and its targets are in `performance.md`.
 - Failure tests use a small fake `Acquirer` in the test code (the app has no simulated bank since 2026-12-16): timeout after sending, slow answer, duplicate answer, decline, unknown outcome.
 - `ArchitectureTest` (ArchUnit) keeps `domain/` free of Spring.
+- Every SQL statement in the tests lives in `com.gateway.TestRepository` (a bean from `TestcontainersConfiguration`): the rows a test starts from, and the reads that check what the app saved. Those reads use their own SQL, never the app's repositories, so a bug in the code under test can't hide itself. Statuses are plain strings there, so a test can plant a value the enum doesn't have. To read a column that can be NULL, read the row into a record: `JdbcClient`'s `single()` refuses a lone NULL value.
 - WireMock for acquirer calls once acquirers talk HTTP.
 - Before saying something works, run `./mvnw test` and report the result as it is.

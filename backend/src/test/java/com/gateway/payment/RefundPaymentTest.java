@@ -23,16 +23,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.gateway.TestRepository;
 import com.gateway.TestcontainersConfiguration;
 import com.gateway.acquirer.FakeAcquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.RefundRequest;
-import com.gateway.merchant.application.MerchantAuthService;
 
 
 @SpringBootTest
@@ -46,16 +45,16 @@ class RefundPaymentTest {
 			""";
 
 	private final MockMvcTester mvc;
-	private final JdbcClient jdbcClient;
+	private final TestRepository testRepository;
 	private final FakeAcquirer bank;
 
 	private String apiKey;
 	private UUID merchantId;
 	private UUID paymentId;
 
-	RefundPaymentTest(@Autowired MockMvcTester mvc, @Autowired JdbcClient jdbcClient, @Autowired FakeAcquirer bank) {
+	RefundPaymentTest(@Autowired MockMvcTester mvc, @Autowired TestRepository testRepository, @Autowired FakeAcquirer bank) {
 		this.mvc = mvc;
-		this.jdbcClient = jdbcClient;
+		this.testRepository = testRepository;
 		this.bank = bank;
 	}
 
@@ -63,8 +62,8 @@ class RefundPaymentTest {
 	void capturedPayment() {
 		bank.willAnswer(new AcquirerAnswer.Approved("order-1"));
 		apiKey = "sk_test_" + UUID.randomUUID();
-		merchantId = newMerchant(apiKey);
-		paymentId = newPayment(merchantId, "CAPTURED", "order-1");
+		merchantId = testRepository.newMerchant(apiKey);
+		paymentId = testRepository.newPayment(merchantId, "CAPTURED", "order-1");
 	}
 
 	@Test
@@ -75,8 +74,8 @@ class RefundPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(bank.refunds()).containsExactly(new RefundRequest(paymentId, "order-1", 10000, "EUR"));
-		assertThat(eventStatuses(paymentId)).as("saved before the bank was called").startsWith("REFUNDING");
-		assertThat(paymentOfKey(idempotencyKey)).isEqualTo(paymentId);
+		assertThat(testRepository.eventStatuses(paymentId)).as("saved before the bank was called").startsWith("REFUNDING");
+		assertThat(testRepository.paymentOfKey(merchantId, idempotencyKey)).isEqualTo(paymentId);
 	}
 
 	@Test
@@ -87,10 +86,10 @@ class RefundPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("REFUNDED");
-		assertThat(statusOf(paymentId)).isEqualTo("REFUNDED");
-		assertThat(referenceOf(paymentId)).isEqualTo("order-1");
-		assertThat(eventStatuses(paymentId)).containsExactly("REFUNDING", "REFUNDED");
-		assertThat(refundsOf(paymentId)).containsExactly("10000 REFUNDED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("REFUNDED");
+		assertThat(testRepository.referenceOf(paymentId)).isEqualTo("order-1");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("REFUNDING", "REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 REFUNDED");
 	}
 
 	/** One refund per payment, for part of the amount too: the bank gets what the shop asked for. */
@@ -102,8 +101,8 @@ class RefundPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(bank.refunds()).containsExactly(new RefundRequest(paymentId, "order-1", 2500, "EUR"));
-		assertThat(statusOf(paymentId)).isEqualTo("REFUNDED");
-		assertThat(refundsOf(paymentId)).containsExactly("2500 REFUNDED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("2500 REFUNDED");
 	}
 
 	/** The bank returned nothing, so the money is still captured: the shop can try again. */
@@ -116,10 +115,10 @@ class RefundPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("CAPTURED");
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURED");
-		assertThat(referenceOf(paymentId)).as("a refusal doesn't erase it").isEqualTo("order-1");
-		assertThat(eventStatuses(paymentId)).containsExactly("REFUNDING", "CAPTURED");
-		assertThat(refundsOf(paymentId)).containsExactly("10000 FAILED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.referenceOf(paymentId)).as("a refusal doesn't erase it").isEqualTo("order-1");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("REFUNDING", "CAPTURED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 FAILED");
 	}
 
 	static Stream<AcquirerAnswer> refusals() {
@@ -135,10 +134,10 @@ class RefundPaymentTest {
 		MvcTestResult second = refund(paymentId, UUID.randomUUID().toString(), FULL_AMOUNT);
 
 		assertThat(second).hasStatus(HttpStatus.OK);
-		assertThat(statusOf(paymentId)).isEqualTo("REFUNDED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("REFUNDED");
 		assertThat(bank.refunds()).hasSize(1);
-		assertThat(eventStatuses(paymentId)).containsExactly("REFUNDING", "CAPTURED", "REFUNDING", "REFUNDED");
-		assertThat(refundsOf(paymentId)).containsExactly("10000 FAILED", "10000 REFUNDED");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("REFUNDING", "CAPTURED", "REFUNDING", "REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 FAILED", "10000 REFUNDED");
 	}
 
 	/** The bank may have returned the money: the payment must look neither refunded nor captured. */
@@ -150,9 +149,9 @@ class RefundPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("REFUNDING");
-		assertThat(statusOf(paymentId)).isEqualTo("REFUNDING");
-		assertThat(eventStatuses(paymentId)).containsExactly("REFUNDING");
-		assertThat(refundsOf(paymentId)).containsExactly("10000 REFUNDING");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("REFUNDING");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("REFUNDING");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 REFUNDING");
 	}
 
 	@Test
@@ -165,7 +164,7 @@ class RefundPaymentTest {
 		assertThat(retry).hasStatus(HttpStatus.OK);
 		assertThat(retry).bodyJson().extractingPath("$.status").isEqualTo("REFUNDED");
 		assertThat(bank.refunds()).hasSize(1);
-		assertThat(refundsOf(paymentId)).as("a retry adds no row").containsExactly("10000 REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).as("a retry adds no row").containsExactly("10000 REFUNDED");
 	}
 
 	@Test
@@ -179,7 +178,7 @@ class RefundPaymentTest {
 
 		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(bank.refunds()).hasSize(1);
-		assertThat(refundsOf(paymentId)).containsExactly("10000 REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 REFUNDED");
 	}
 
 	/** After an unknown outcome the money may be back on the card: asking again could return it twice. */
@@ -234,25 +233,25 @@ class RefundPaymentTest {
 		}
 
 		assertThat(bank.refunds()).hasSize(1);
-		assertThat(statusOf(paymentId)).isEqualTo("REFUNDED");
-		assertThat(eventStatuses(paymentId)).containsExactly("REFUNDING", "REFUNDED");
-		assertThat(refundsOf(paymentId)).containsExactly("10000 REFUNDED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("REFUNDED");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("REFUNDING", "REFUNDED");
+		assertThat(testRepository.refundsOf(paymentId)).containsExactly("10000 REFUNDED");
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "CREATED", "AUTHORIZING", "AUTHORIZED", "CAPTURING", "VOIDING", "VOIDED",
-			"REFUNDING", "REFUNDED", "REFUND_FAILED", "FAILED" })
+			"REFUNDING", "REFUNDED", "FAILED" })
 	void onlyACapturedPaymentCanBeRefunded(String status) {
-		UUID payment = newPayment(merchantId, status, "order-2");
+		UUID payment = testRepository.newPayment(merchantId, status, "order-2");
 		String idempotencyKey = UUID.randomUUID().toString();
 
 		MvcTestResult result = refund(payment, idempotencyKey, FULL_AMOUNT);
 
 		assertThat(result).hasStatus(HttpStatus.CONFLICT);
-		assertThat(statusOf(payment)).isEqualTo(status);
+		assertThat(testRepository.statusOf(payment)).isEqualTo(status);
 		assertThat(bank.refunds()).isEmpty();
-		assertThat(keyIsSaved(idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
-		assertThat(refundsOf(payment)).isEmpty();
+		assertThat(testRepository.keyIsSaved(merchantId, idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
+		assertThat(testRepository.refundsOf(payment)).isEmpty();
 	}
 
 	/**
@@ -260,7 +259,7 @@ class RefundPaymentTest {
 	 * 10000.5 must not become 10000: a decimal is not an amount in minor units.
 	 */
 	@ParameterizedTest
-	@ValueSource(strings = { "10001", "0", "-10000", "10000.5" })
+	@ValueSource(strings = { "10001", "0", "-10000", "10000.5", "9223372036854775808" })
 	void anAmountOverTheCapturedOneOrNotPositiveGets400(String amount) {
 		String idempotencyKey = UUID.randomUUID().toString();
 
@@ -269,10 +268,10 @@ class RefundPaymentTest {
 				""".formatted(amount));
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).isEmpty();
-		assertThat(keyIsSaved(idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
-		assertThat(refundsOf(paymentId)).isEmpty();
+		assertThat(testRepository.keyIsSaved(merchantId, idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
+		assertThat(testRepository.refundsOf(paymentId)).isEmpty();
 	}
 
 	@ParameterizedTest
@@ -281,14 +280,14 @@ class RefundPaymentTest {
 		MvcTestResult result = refund(paymentId, UUID.randomUUID().toString(), body);
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).isEmpty();
 	}
 
 	/** With the same hash as the capture, the refund would look like its retry and get a 200. */
 	@Test
 	void theKeyThatCapturedThePaymentCannotRefundIt() {
-		UUID authorized = newPayment(merchantId, "AUTHORIZED", "order-2");
+		UUID authorized = testRepository.newPayment(merchantId, "AUTHORIZED", "order-2");
 		String idempotencyKey = UUID.randomUUID().toString();
 		assertThat(mvc.post().uri("/api/v1/payment/{id}/capture", authorized)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -298,20 +297,20 @@ class RefundPaymentTest {
 		MvcTestResult result = refund(authorized, idempotencyKey, FULL_AMOUNT);
 
 		assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
-		assertThat(statusOf(authorized)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(authorized)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).isEmpty();
 	}
 
 	@Test
 	void aKeyUsedForAnotherPaymentGets422() {
-		UUID secondPayment = newPayment(merchantId, "CAPTURED", "order-2");
+		UUID secondPayment = testRepository.newPayment(merchantId, "CAPTURED", "order-2");
 		String idempotencyKey = UUID.randomUUID().toString();
 
 		refund(paymentId, idempotencyKey, FULL_AMOUNT);
 		MvcTestResult reused = refund(secondPayment, idempotencyKey, FULL_AMOUNT);
 
 		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
-		assertThat(statusOf(secondPayment)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(secondPayment)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).hasSize(1);
 	}
 
@@ -325,13 +324,13 @@ class RefundPaymentTest {
 
 	@Test
 	void anotherShopsPaymentGets404AndDoesNotMove() {
-		UUID otherShop = newMerchant("sk_test_" + UUID.randomUUID());
-		UUID otherPayment = newPayment(otherShop, "CAPTURED", "order-2");
+		UUID otherShop = testRepository.newMerchant("sk_test_" + UUID.randomUUID());
+		UUID otherPayment = testRepository.newPayment(otherShop, "CAPTURED", "order-2");
 
 		MvcTestResult result = refund(otherPayment, UUID.randomUUID().toString(), FULL_AMOUNT);
 
 		assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(statusOf(otherPayment)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(otherPayment)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).isEmpty();
 	}
 
@@ -341,7 +340,7 @@ class RefundPaymentTest {
 		MvcTestResult result = refund(paymentId, "k".repeat(length), FULL_AMOUNT);
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
 		assertThat(bank.refunds()).isEmpty();
 	}
 
@@ -364,75 +363,6 @@ class RefundPaymentTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body)
 				.exchange();
-	}
-
-	private UUID newMerchant(String key) {
-		return jdbcClient.sql("""
-				INSERT INTO merchant (status, name, api_key_hash)
-				VALUES ('ACTIVE', 'Test shop', :apiKeyHash)
-				RETURNING id
-				""")
-				.param("apiKeyHash", MerchantAuthService.hashApiKey(key))
-				.query(UUID.class)
-				.single();
-	}
-
-	private UUID newPayment(UUID merchant, String status, String acquirerReference) {
-		return jdbcClient.sql("""
-				INSERT INTO payment_order (merchant_id, amount, currency, status, acquirer_reference)
-				VALUES (:merchantId, 10000, 'EUR', :status, :acquirerReference)
-				RETURNING id
-				""")
-				.param("merchantId", merchant)
-				.param("status", status)
-				.param("acquirerReference", acquirerReference)
-				.query(UUID.class)
-				.single();
-	}
-
-	private String statusOf(UUID payment) {
-		return jdbcClient.sql("SELECT status FROM payment_order WHERE id = :id")
-				.param("id", payment)
-				.query(String.class)
-				.single();
-	}
-
-	private String referenceOf(UUID payment) {
-		return jdbcClient.sql("SELECT acquirer_reference FROM payment_order WHERE id = :id")
-				.param("id", payment)
-				.query(String.class)
-				.single();
-	}
-
-	private List<String> eventStatuses(UUID payment) {
-		return jdbcClient.sql("SELECT status FROM payment_event WHERE payment_id = :id ORDER BY id")
-				.param("id", payment)
-				.query(String.class)
-				.list();
-	}
-
-	/** Each refund of the payment as "amount status", oldest first. */
-	private List<String> refundsOf(UUID payment) {
-		return jdbcClient.sql("SELECT amount || ' ' || status FROM payment_refund WHERE payment_order_id = :id ORDER BY id")
-				.param("id", payment)
-				.query(String.class)
-				.list();
-	}
-
-	private boolean keyIsSaved(String idempotencyKey) {
-		return jdbcClient.sql("SELECT count(*) FROM idempotency_key WHERE merchant_id = :merchantId AND key = :key")
-				.param("merchantId", merchantId)
-				.param("key", idempotencyKey)
-				.query(Long.class)
-				.single() > 0;
-	}
-
-	private UUID paymentOfKey(String idempotencyKey) {
-		return jdbcClient.sql("SELECT payment_id FROM idempotency_key WHERE merchant_id = :merchantId AND key = :key")
-				.param("merchantId", merchantId)
-				.param("key", idempotencyKey)
-				.query(UUID.class)
-				.single();
 	}
 
 }

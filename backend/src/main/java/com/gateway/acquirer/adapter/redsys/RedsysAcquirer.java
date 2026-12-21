@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigInteger;
@@ -29,6 +30,7 @@ import java.util.Base64;
 import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 
@@ -42,9 +44,17 @@ public class RedsysAcquirer implements Acquirer {
     private static final int ORDER_LENGTH = 12;
     private static final String ORDER_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-    //Endpoint from Redsys to target
-    private static final String API_POST_REQUEST = "/trataPeticionREST";
+    // Redsys's REST endpoints, after app.acquirer.redsys.url (manual v2.1, 5.2.1 and 5.2.3)
+    private static final String INIT_ENDPOINT = "/iniciaPeticionREST";
+    // Every operation: the authorization with 3D Secure, and later the one after a challenge (5.2.5), capture, void, refund
+    private static final String AUTHENTICATES_ENDPOINT = "/trataPeticionREST";
 
+    private static final String CHALLENGE_REQUEST = "ChallengeRequest";
+
+    // Our own codes for Rejected, when Redsys gives none. Saved in system_log, never shown to the shop
+    private static final String NO_3DS_DATA = "NO_3DS_DATA";
+    private static final String NO_3DS_V2 = "NO_3DS_V2"; // Redsys's own word for a card without 3D Secure 2
+    private static final String INVALID_CHALLENGE = "INVALID_CHALLENGE";
 
     private final ExternalApiService externalApiService;
     private final SystemLogService systemLogService;
@@ -53,6 +63,7 @@ public class RedsysAcquirer implements Acquirer {
     private final String merchantCode;
     private final String terminal;
     private final RedsysSignature signature;
+    private final String notificationUrl;
 
     public RedsysAcquirer(ExternalApiService externalApiService,
                           SystemLogService systemLogService,
@@ -60,7 +71,8 @@ public class RedsysAcquirer implements Acquirer {
                           @Value("${app.acquirer.redsys.url}") String url,
                           @Value("${app.acquirer.redsys.merchant-code}") String merchantCode,
                           @Value("${app.acquirer.redsys.terminal}") String terminal,
-                          @Value("${app.acquirer.redsys.secret-key}") String secretKey) {
+                          @Value("${app.acquirer.redsys.secret-key}") String secretKey,
+                          @Value("${app.three-ds.notification-url}") String notificationUrl) {
 
         this.externalApiService = externalApiService;
         this.systemLogService = systemLogService;
@@ -69,13 +81,91 @@ public class RedsysAcquirer implements Acquirer {
         this.merchantCode = merchantCode;
         this.terminal = terminal;
         this.signature = new RedsysSignature(secretKey);
+        this.notificationUrl = notificationUrl;
     }
 
+    /**
+     * Two calls with the same order (manual v2.1, 5.2.1 and 5.2.3). The first asks which 3D Secure the card
+     * uses, and moves no money. The second authenticates and preauthorizes in one call: the issuer approves
+     * it without the shopper (frictionless), declines it, or asks for a challenge. The payment service sees
+     * one answer and never knows there were two calls.
+     */
     @Override
     public AcquirerAnswer authorize(AuthorizationRequest request) {
         String order = orderNumber(request.paymentId());
 
-        return call(request.paymentId(), order, RedsysOperation.PREAUTHORIZATION, buildPostBody(request, order));
+        return switch (cardConfiguration(request, order)) {
+            case CardConfiguration.Stopped(AcquirerAnswer.Rejected rejected) -> rejected;
+            case CardConfiguration.ThreeDSecure card -> call(
+                    request.paymentId(),
+                    order,
+                    RedsysOperation.PREAUTHORIZATION,
+                    buildPostBody(request, order, card)
+            );
+        };
+    }
+
+    /**
+     * The first call: which 3D Secure the card uses (manual v2.1, 5.2.1). It only reads the card's setup and
+     * holds nothing, so a timeout here is not an unknown outcome: every failure is Rejected.
+     */
+    private CardConfiguration cardConfiguration(AuthorizationRequest request, String order) {
+        UUID paymentId = request.paymentId();
+
+        Map<String, Object> parameters = commonParameters(RedsysOperation.PREAUTHORIZATION, order, request.amount(), request.currency());
+        parameters.put("DS_MERCHANT_PAN", request.cardNumber()); // no expiry date and no CVV: the manual's example sends only the number
+        parameters.put("DS_MERCHANT_EMV3DS", Map.of("threeDSInfo", "CardData"));
+
+        String body;
+        try {
+            body = send(INIT_ENDPOINT, order, parameters);
+        } catch (RestClientResponseException e) {
+            return stopped(paymentId, order, NO_3DS_DATA, "HTTP " + e.getStatusCode().value()); // never the body
+        } catch (RestClientException e) {
+            return stopped(paymentId, order, NO_3DS_DATA, e.getMostSpecificCause().toString());
+        }
+
+        if (body == null) {
+            return stopped(paymentId, order, NO_3DS_DATA, "empty body");
+        }
+
+        try {
+            RedsysMessage answer = jsonMapper.readValue(body, RedsysMessage.class);
+
+            if (answer.errorCode() != null) {
+                return stopped(paymentId, order, answer.errorCode(), answer.errorCode());
+            }
+
+            Optional<JsonNode> trusted = trustedParameters(order, answer);
+            if (trusted.isEmpty()) {
+                return stopped(paymentId, order, NO_3DS_DATA, "the signature isn't valid");
+            }
+
+            JsonNode emv3ds = trusted.get().path("Ds_EMV3DS");
+            String protocolVersion = emv3ds.path("protocolVersion").asString("");
+            String threeDSServerTransID = emv3ds.path("threeDSServerTransID").asString("");
+
+            if (!protocolVersion.startsWith("2.")) {
+                // NO_3DS_V2: the manual's answer is a 3D Secure 1 flow (5.3), which the gateway doesn't build
+                return stopped(paymentId, order, NO_3DS_V2, "protocolVersion=" + protocolVersion);
+            }
+            if (threeDSServerTransID.isBlank()) {
+                return stopped(paymentId, order, NO_3DS_DATA, "no threeDSServerTransID");
+            }
+
+            // The answer may hold a threeDSMethodURL too: the gateway doesn't run that browser step (threeDSCompInd N)
+            return new CardConfiguration.ThreeDSecure(protocolVersion, threeDSServerTransID);
+
+        } catch (JacksonException | IllegalArgumentException e) {
+            return stopped(paymentId, order, NO_3DS_DATA, "the body isn't readable");
+        }
+    }
+
+    private CardConfiguration.Stopped stopped(UUID paymentId, String order, String code, String cause) {
+        systemLogService.warn(LogReason.ACQUIRER_REJECTED, RedsysAcquirer.class,
+                "No 3D Secure data from Redsys for payment={} order={}: {}", paymentId, order, cause);
+
+        return new CardConfiguration.Stopped(new AcquirerAnswer.Rejected(code));
     }
 
     /**
@@ -127,8 +217,9 @@ public class RedsysAcquirer implements Acquirer {
 
     private AcquirerAnswer call(UUID paymentId, String order, RedsysOperation operation, Map<String, Object> parameters) {
         String answer;
+
         try {
-            answer = send(order, parameters);
+            answer = send(AUTHENTICATES_ENDPOINT, order, parameters);
         } catch (RestClientResponseException e) {
 
             // An HTTP error. Save only its status: the exception's message holds the response body
@@ -144,13 +235,45 @@ public class RedsysAcquirer implements Acquirer {
         return readAnswer(paymentId, order, operation, answer);
     }
 
-    private @NonNull Map<String, Object> buildPostBody(AuthorizationRequest request, String order) {
+    private @NonNull Map<String, Object> buildPostBody(AuthorizationRequest request,
+                                                       String order,
+                                                       CardConfiguration.ThreeDSecure card) {
+
         Map<String, Object> parameters = commonParameters(RedsysOperation.PREAUTHORIZATION, order, request.amount(), request.currency());
         parameters.put("DS_MERCHANT_PAN", request.cardNumber());
         parameters.put("DS_MERCHANT_EXPIRYDATE", "%02d%02d".formatted(request.expiryYear() % 100, request.expiryMonth()));
         parameters.put("DS_MERCHANT_CVV2", request.cvc());
+        parameters.put("DS_MERCHANT_EMV3DS", authenticationData(request.browser(), card));
 
         return parameters;
+    }
+
+    /**
+     * The 3D Secure part of the authorization (manual v2.1, 5.2.3).
+     *
+     * <p>threeDSCompInd is N: the gateway doesn't run the 3DS Method, the issuer's hidden page that reads the
+     * device. The manual says to send N when it doesn't run or doesn't finish within 10 seconds.
+     */
+    private Map<String, String> authenticationData(AuthorizationRequest.Browser browser,
+                                                   CardConfiguration.ThreeDSecure card) {
+
+        Map<String, String> emv3ds = new LinkedHashMap<>();
+        emv3ds.put("threeDSInfo", "AuthenticationData");
+        emv3ds.put("protocolVersion", card.protocolVersion());
+        emv3ds.put("threeDSServerTransID", card.threeDSServerTransID());
+        emv3ds.put("threeDSCompInd", "N");
+        emv3ds.put("notificationURL", notificationUrl); // where the issuer's page sends the browser after a challenge
+        emv3ds.put("browserAcceptHeader", browser.acceptHeader());
+        emv3ds.put("browserUserAgent", browser.userAgent());
+        emv3ds.put("browserLanguage", browser.language());
+        emv3ds.put("browserJavaEnabled", Boolean.toString(browser.javaEnabled()));
+        emv3ds.put("browserJavascriptEnabled", Boolean.toString(browser.javascriptEnabled()));
+        emv3ds.put("browserColorDepth", Integer.toString(browser.colorDepth()));
+        emv3ds.put("browserScreenHeight", Integer.toString(browser.screenHeight()));
+        emv3ds.put("browserScreenWidth", Integer.toString(browser.screenWidth()));
+        emv3ds.put("browserTZ", Integer.toString(browser.timeZoneOffset()));
+
+        return emv3ds;
     }
 
     /** What every operation sends: our shop, what to do, the order and the amount. */
@@ -166,7 +289,7 @@ public class RedsysAcquirer implements Acquirer {
         return parameters;
     }
 
-    private String send(String order, Map<String, Object> parameters) {
+    private String send(String endpoint, String order, Map<String, Object> parameters) {
         String merchantParameters = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(jsonMapper.writeValueAsBytes(parameters));
 
@@ -182,7 +305,7 @@ public class RedsysAcquirer implements Acquirer {
 
         // Read it as text: Redsys answers JSON but labels it text/plain, so Spring wouldn't map it to a class
         return externalApiService.exchange(
-                        url + RedsysAcquirer.API_POST_REQUEST,
+                        url + endpoint,
                         HttpMethod.POST,
                         new HttpEntity<>(message, headers),
                         String.class
@@ -201,20 +324,55 @@ public class RedsysAcquirer implements Acquirer {
                 return readError(paymentId, order, answer.errorCode());
             }
 
-            if (answer.merchantParameters() == null || answer.signature() == null
-                    || !signature.isValid(order, answer.merchantParameters(), answer.signature())) {
+            Optional<JsonNode> trusted = trustedParameters(order, answer);
+            if (trusted.isEmpty()) {
                 return noAnswer(paymentId, order, "the signature isn't valid");
             }
 
-            String response = jsonMapper.readTree(Base64.getUrlDecoder().decode(answer.merchantParameters()))
-                    .path("Ds_Response")
-                    .asString("");
+            JsonNode emv3ds = trusted.get().path("Ds_EMV3DS");
+            if (operation == RedsysOperation.PREAUTHORIZATION
+                    && CHALLENGE_REQUEST.equals(emv3ds.path("threeDSInfo").asString(""))) {
+                return readChallenge(paymentId, order, emv3ds); // it has no Ds_Response
+            }
 
-            return readResponse(paymentId, order, operation, response);
+            return readResponse(paymentId, order, operation, trusted.get().path("Ds_Response").asString(""));
 
-        } catch (JacksonException e) {
-            return noAnswer(paymentId, order, "the body isn't JSON"); // don't save the body: we don't know what is in it
+        } catch (JacksonException | IllegalArgumentException e) {
+            return noAnswer(paymentId, order, "the body isn't readable"); // don't save the body: we don't know what is in it
         }
+    }
+
+    /**
+     * The answer's parameters, only when Redsys signed them for this order. The manual calls them "Base 64"
+     * and names Base64URL only elsewhere, so both alphabets are read. A broken one throws
+     * IllegalArgumentException, which the callers treat as an unreadable answer.
+     */
+    private Optional<JsonNode> trustedParameters(String order, RedsysMessage answer) {
+        if (answer.merchantParameters() == null || answer.signature() == null
+                || !signature.isValid(order, answer.merchantParameters(), answer.signature())) {
+            return Optional.empty();
+        }
+
+        String urlSafe = answer.merchantParameters().replace('+', '-').replace('/', '_');
+
+        return Optional.of(jsonMapper.readTree(Base64.getUrlDecoder().decode(urlSafe)));
+    }
+
+    /**
+     * The issuer wants the shopper on its page (manual v2.1, 5.2.3). Nothing is held yet. Redsys signed this
+     * answer, so one without the page or the CReq is Rejected, not an unknown outcome.
+     */
+    private AcquirerAnswer readChallenge(UUID paymentId, String order, JsonNode emv3ds) {
+        String acsUrl = emv3ds.path("acsURL").asString("");
+        String creq = emv3ds.path("CReq").asString("");
+
+        if (acsUrl.isBlank() || creq.isBlank()) {
+            systemLogService.warn(LogReason.ACQUIRER_REJECTED, RedsysAcquirer.class,
+                    "Redsys asked for a challenge without acsURL or CReq: payment={} order={}", paymentId, order);
+            return new AcquirerAnswer.Rejected(INVALID_CHALLENGE);
+        }
+
+        return new AcquirerAnswer.ChallengeRequired(acsUrl, creq);
     }
 
     /**

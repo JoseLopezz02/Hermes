@@ -2,7 +2,6 @@ package com.gateway.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -18,16 +17,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.gateway.TestRepository;
 import com.gateway.TestcontainersConfiguration;
 import com.gateway.acquirer.FakeAcquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.CaptureRequest;
-import com.gateway.merchant.application.MerchantAuthService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,16 +34,16 @@ import com.gateway.merchant.application.MerchantAuthService;
 class CapturePaymentTest {
 
 	private final MockMvcTester mvc;
-	private final JdbcClient jdbcClient;
+	private final TestRepository testRepository;
 	private final FakeAcquirer bank;
 
 	private String apiKey;
 	private UUID merchantId;
 	private UUID paymentId;
 
-	CapturePaymentTest(@Autowired MockMvcTester mvc, @Autowired JdbcClient jdbcClient, @Autowired FakeAcquirer bank) {
+	CapturePaymentTest(@Autowired MockMvcTester mvc, @Autowired TestRepository testRepository, @Autowired FakeAcquirer bank) {
 		this.mvc = mvc;
-		this.jdbcClient = jdbcClient;
+		this.testRepository = testRepository;
 		this.bank = bank;
 	}
 
@@ -53,8 +51,8 @@ class CapturePaymentTest {
 	void authorizedPayment() {
 		bank.willAnswer(new AcquirerAnswer.Approved("order-1"));
 		apiKey = "sk_test_" + UUID.randomUUID();
-		merchantId = newMerchant(apiKey);
-		paymentId = newPayment(merchantId, "AUTHORIZED", "order-1");
+		merchantId = testRepository.newMerchant(apiKey);
+		paymentId = testRepository.newPayment(merchantId, "AUTHORIZED", "order-1");
 	}
 
 	@Test
@@ -65,8 +63,8 @@ class CapturePaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(bank.captures()).containsExactly(new CaptureRequest(paymentId, "order-1", 10000, "EUR"));
-		assertThat(eventStatuses(paymentId)).as("saved before the bank was called").startsWith("CAPTURING");
-		assertThat(paymentOfKey(idempotencyKey)).isEqualTo(paymentId);
+		assertThat(testRepository.eventStatuses(paymentId)).as("saved before the bank was called").startsWith("CAPTURING");
+		assertThat(testRepository.paymentOfKey(merchantId, idempotencyKey)).isEqualTo(paymentId);
 	}
 
 	@Test
@@ -77,9 +75,9 @@ class CapturePaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("CAPTURED");
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURED");
-		assertThat(referenceOf(paymentId)).as("void and refund send this one to the bank").isEqualTo("order-1");
-		assertThat(eventStatuses(paymentId)).containsExactly("CAPTURING", "CAPTURED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.referenceOf(paymentId)).as("void and refund send this one to the bank").isEqualTo("order-1");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("CAPTURING", "CAPTURED");
 	}
 
 	@ParameterizedTest
@@ -91,9 +89,9 @@ class CapturePaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("FAILED");
-		assertThat(statusOf(paymentId)).isEqualTo("FAILED");
-		assertThat(referenceOf(paymentId)).as("a refusal doesn't erase it").isEqualTo("order-1");
-		assertThat(eventStatuses(paymentId)).containsExactly("CAPTURING", "FAILED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("FAILED");
+		assertThat(testRepository.referenceOf(paymentId)).as("a refusal doesn't erase it").isEqualTo("order-1");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("CAPTURING", "FAILED");
 	}
 
 	static Stream<AcquirerAnswer> refusals() {
@@ -109,8 +107,8 @@ class CapturePaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("CAPTURING");
-		assertThat(statusOf(paymentId)).isEqualTo("CAPTURING");
-		assertThat(eventStatuses(paymentId)).containsExactly("CAPTURING");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURING");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("CAPTURING");
 	}
 
 	@Test
@@ -128,15 +126,15 @@ class CapturePaymentTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "CREATED", "AUTHORIZING", "CAPTURING", "CAPTURED", "FAILED" })
 	void onlyAnAuthorizedPaymentCanBeCaptured(String status) {
-		UUID payment = newPayment(merchantId, status, null);
+		UUID payment = testRepository.newPayment(merchantId, status, null);
 		String idempotencyKey = UUID.randomUUID().toString();
 
 		MvcTestResult result = capture(payment, idempotencyKey);
 
 		assertThat(result).hasStatus(HttpStatus.CONFLICT);
-		assertThat(statusOf(payment)).isEqualTo(status);
+		assertThat(testRepository.statusOf(payment)).isEqualTo(status);
 		assertThat(bank.captures()).isEmpty();
-		assertThat(keyIsSaved(idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
+		assertThat(testRepository.keyIsSaved(merchantId, idempotencyKey)).as("a refused request doesn't use up its key").isFalse();
 	}
 
 	@Test
@@ -149,13 +147,13 @@ class CapturePaymentTest {
 
 	@Test
 	void anotherShopsPaymentGets404AndDoesNotMove() {
-		UUID otherShop = newMerchant("sk_test_" + UUID.randomUUID());
-		UUID otherPayment = newPayment(otherShop, "AUTHORIZED", "order-2");
+		UUID otherShop = testRepository.newMerchant("sk_test_" + UUID.randomUUID());
+		UUID otherPayment = testRepository.newPayment(otherShop, "AUTHORIZED", "order-2");
 
 		MvcTestResult result = capture(otherPayment, UUID.randomUUID().toString());
 
 		assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(statusOf(otherPayment)).isEqualTo("AUTHORIZED");
+		assertThat(testRepository.statusOf(otherPayment)).isEqualTo("AUTHORIZED");
 		assertThat(bank.captures()).isEmpty();
 	}
 
@@ -183,28 +181,28 @@ class CapturePaymentTest {
 
 	@Test
 	void aKeyUsedForAnotherPaymentGets422() {
-		UUID secondPayment = newPayment(merchantId, "AUTHORIZED", "order-2");
+		UUID secondPayment = testRepository.newPayment(merchantId, "AUTHORIZED", "order-2");
 		String idempotencyKey = UUID.randomUUID().toString();
 
 		capture(paymentId, idempotencyKey);
 		MvcTestResult reused = capture(secondPayment, idempotencyKey);
 
 		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
-		assertThat(statusOf(secondPayment)).isEqualTo("AUTHORIZED");
+		assertThat(testRepository.statusOf(secondPayment)).isEqualTo("AUTHORIZED");
 		assertThat(bank.captures()).hasSize(1);
 	}
 
 	/** With the same hash as the authorization, the capture would look like its retry and get a 200. */
 	@Test
 	void theKeyThatAuthorizedThePaymentCannotCaptureIt() {
-		UUID created = newPayment(merchantId, "CREATED", null);
+		UUID created = testRepository.newPayment(merchantId, "CREATED", null);
 		String idempotencyKey = UUID.randomUUID().toString();
 		authorize(created, idempotencyKey);
 
 		MvcTestResult result = capture(created, idempotencyKey);
 
 		assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
-		assertThat(statusOf(created)).isEqualTo("AUTHORIZED");
+		assertThat(testRepository.statusOf(created)).isEqualTo("AUTHORIZED");
 		assertThat(bank.captures()).isEmpty();
 	}
 
@@ -214,7 +212,7 @@ class CapturePaymentTest {
 		MvcTestResult result = capture(paymentId, "k".repeat(length));
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-		assertThat(statusOf(paymentId)).isEqualTo("AUTHORIZED");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("AUTHORIZED");
 		assertThat(bank.captures()).isEmpty();
 	}
 
@@ -241,70 +239,12 @@ class CapturePaymentTest {
 				.header("Idempotency-Key", idempotencyKey)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"cardNumber": "4548810000000003", "expiryMonth": 12, "expiryYear": 2049, "cvc": "012"}
+						{"cardNumber": "4548810000000003", "expiryMonth": 12, "expiryYear": 2049, "cvc": "012",
+						 "browser": {"acceptHeader": "text/html", "userAgent": "Mozilla/5.0", "language": "es-ES",
+						             "javaEnabled": false, "javascriptEnabled": true, "colorDepth": 24,
+						             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60}}
 						""")
 				.exchange()).hasStatus(HttpStatus.OK);
-	}
-
-	private UUID newMerchant(String key) {
-		return jdbcClient.sql("""
-				INSERT INTO merchant (status, name, api_key_hash)
-				VALUES ('ACTIVE', 'Test shop', :apiKeyHash)
-				RETURNING id
-				""")
-				.param("apiKeyHash", MerchantAuthService.hashApiKey(key))
-				.query(UUID.class)
-				.single();
-	}
-
-	private UUID newPayment(UUID merchant, String status, String acquirerReference) {
-		return jdbcClient.sql("""
-				INSERT INTO payment_order (merchant_id, amount, currency, status, acquirer_reference)
-				VALUES (:merchantId, 10000, 'EUR', :status, :acquirerReference)
-				RETURNING id
-				""")
-				.param("merchantId", merchant)
-				.param("status", status)
-				.param("acquirerReference", acquirerReference)
-				.query(UUID.class)
-				.single();
-	}
-
-	private String statusOf(UUID payment) {
-		return jdbcClient.sql("SELECT status FROM payment_order WHERE id = :id")
-				.param("id", payment)
-				.query(String.class)
-				.single();
-	}
-
-	private String referenceOf(UUID payment) {
-		return jdbcClient.sql("SELECT acquirer_reference FROM payment_order WHERE id = :id")
-				.param("id", payment)
-				.query(String.class)
-				.single();
-	}
-
-	private List<String> eventStatuses(UUID payment) {
-		return jdbcClient.sql("SELECT status FROM payment_event WHERE payment_id = :id ORDER BY id")
-				.param("id", payment)
-				.query(String.class)
-				.list();
-	}
-
-	private boolean keyIsSaved(String idempotencyKey) {
-		return jdbcClient.sql("SELECT count(*) FROM idempotency_key WHERE merchant_id = :merchantId AND key = :key")
-				.param("merchantId", merchantId)
-				.param("key", idempotencyKey)
-				.query(Long.class)
-				.single() > 0;
-	}
-
-	private UUID paymentOfKey(String idempotencyKey) {
-		return jdbcClient.sql("SELECT payment_id FROM idempotency_key WHERE merchant_id = :merchantId AND key = :key")
-				.param("merchantId", merchantId)
-				.param("key", idempotencyKey)
-				.query(UUID.class)
-				.single();
 	}
 
 }

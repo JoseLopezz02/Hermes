@@ -12,7 +12,8 @@ class AuthorizationRequestTest {
 
 	@Test
 	void neverPrintsTheFullCardNumberOrTheCvc() {
-		assertThat(new AuthorizationRequest(UUID.randomUUID(), 10000, "EUR", CARD, 12, 2049, "987").toString())
+		assertThat(new AuthorizationRequest(UUID.randomUUID(), 10000, "EUR", CARD, 12, 2049, "987",
+				new AuthorizationRequest.Browser("text/html", "Mozilla/5.0", "es-ES", false, true, 24, 900, 1440, -60)).toString())
 				.contains("****0003")
 				.doesNotContain(CARD)
 				.doesNotContain("cvc");

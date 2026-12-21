@@ -26,6 +26,16 @@ public sealed interface AcquirerAnswer {
     }
 
     /**
+     * The issuer wants the shopper to confirm the payment on its own page (a 3D Secure challenge).
+     * The names are EMVCo's, not one bank's.
+     *
+     * @param acsUrl the issuer's page (its ACS), where the shopper's browser posts the {@code creq}
+     * @param creq   the challenge request for that page, as the bank gave it
+     */
+    record ChallengeRequired(String acsUrl, String creq) implements AcquirerAnswer {
+    }
+
+    /**
      * We don't know what happened: no answer came back, or one that can't be trusted. The bank may have
      * approved it: this is not a decline.
      */

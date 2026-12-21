@@ -16,7 +16,18 @@ body:
       "cardNumber": "{{cardApproved}}",
       "expiryMonth": 12,
       "expiryYear": 2030,
-      "cvc": "123"
+      "cvc": "123",
+      "browser": {
+        "acceptHeader": "text/html",
+        "userAgent": "Mozilla/5.0",
+        "language": "es-ES",
+        "javaEnabled": false,
+        "javascriptEnabled": true,
+        "colorDepth": 24,
+        "screenHeight": 900,
+        "screenWidth": 1440,
+        "timeZoneOffset": -60
+      }
     }
 scripts:
   - type: afterResponse

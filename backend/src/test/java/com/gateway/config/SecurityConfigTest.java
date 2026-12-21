@@ -12,13 +12,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.gateway.TestRepository;
 import com.gateway.TestcontainersConfiguration;
-import com.gateway.merchant.application.MerchantAuthService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,11 +26,11 @@ import com.gateway.merchant.application.MerchantAuthService;
 class SecurityConfigTest {
 
 	private final MockMvcTester mvc;
-	private final JdbcClient jdbcClient;
+	private final TestRepository testRepository;
 
-	SecurityConfigTest(@Autowired MockMvcTester mvc, @Autowired JdbcClient jdbcClient) {
+	SecurityConfigTest(@Autowired MockMvcTester mvc, @Autowired TestRepository testRepository) {
 		this.mvc = mvc;
-		this.jdbcClient = jdbcClient;
+		this.testRepository = testRepository;
 	}
 
 	@Test
@@ -82,14 +81,7 @@ class SecurityConfigTest {
 
 	private String newMerchant(String status) {
 		String apiKey = "sk_test_" + UUID.randomUUID();
-		jdbcClient.sql("""
-				INSERT INTO merchant (status, name, api_key_hash)
-				VALUES (:status, :name, :apiKeyHash)
-				""")
-				.param("status", status)
-				.param("name", "Test shop")
-				.param("apiKeyHash", MerchantAuthService.hashApiKey(apiKey))
-				.update();
+		testRepository.newMerchant(apiKey, status);
 		return apiKey;
 	}
 
