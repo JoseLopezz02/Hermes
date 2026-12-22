@@ -135,6 +135,21 @@ public class PaymentOrderRepository {
                 .optional();
     }
 
+    /** Points the payment at its card in the vault. Returns false when no row matched. */
+    public boolean saveCardToken(UUID merchantId, UUID paymentId, UUID cardToken) {
+        return jdbcClient.sql("""
+                            UPDATE payment_order
+                                SET card_token = :cardToken,
+                                    updated_at = now()
+                            WHERE id = :paymentId
+                            AND merchant_id = :merchantId
+                        """)
+                .param("cardToken", cardToken)
+                .param("paymentId", paymentId)
+                .param("merchantId", merchantId)
+                .update() == 1;
+    }
+
     public UUID saveRefund(UUID paymentId, long amount, RefundStatus status) {
         return jdbcClient.sql("""
                     INSERT INTO payment_refund (payment_order_id, amount, status)

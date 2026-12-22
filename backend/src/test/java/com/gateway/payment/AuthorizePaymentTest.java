@@ -1,9 +1,14 @@
 package com.gateway.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +32,11 @@ import com.gateway.TestcontainersConfiguration;
 import com.gateway.acquirer.FakeAcquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
+import com.gateway.vault.config.VaultKeys;
+
+import javax.crypto.AEADBadTagException;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,14 +47,17 @@ class AuthorizePaymentTest {
 	private final MockMvcTester mvc;
 	private final TestRepository testRepository;
 	private final FakeAcquirer bank;
+	private final VaultKeys vaultKeys;
 
 	private String apiKey;
 	private UUID paymentId;
 
-	AuthorizePaymentTest(@Autowired MockMvcTester mvc, @Autowired TestRepository testRepository, @Autowired FakeAcquirer bank) {
+	AuthorizePaymentTest(@Autowired MockMvcTester mvc, @Autowired TestRepository testRepository, @Autowired FakeAcquirer bank,
+			@Autowired VaultKeys vaultKeys) {
 		this.mvc = mvc;
 		this.testRepository = testRepository;
 		this.bank = bank;
+		this.vaultKeys = vaultKeys;
 	}
 
 	@BeforeEach
@@ -56,19 +69,19 @@ class AuthorizePaymentTest {
 
 	static Stream<Arguments> bankAnswers() {
 		return Stream.of(
-				Arguments.of(new AcquirerAnswer.Approved("ref-1"), "AUTHORIZED", "ref-1", List.of("AUTHORIZING", "AUTHORIZED")),
-				Arguments.of(new AcquirerAnswer.Declined("0190"), "FAILED", null, List.of("AUTHORIZING", "FAILED")),
-				Arguments.of(new AcquirerAnswer.Rejected("SIS0218"), "FAILED", null, List.of("AUTHORIZING", "FAILED")),
-				// Nothing is held. FAILED until REQUIRES_ACTION and the shopper's return exist (milestone 3b)
-				Arguments.of(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq"), "FAILED", null,
-						List.of("AUTHORIZING", "FAILED")),
+				Arguments.of(new AcquirerAnswer.Approved("ref-1"), "AUTHORIZED", "ref-1", List.of("AUTHORIZING", "AUTHORIZED"), false),
+				Arguments.of(new AcquirerAnswer.Declined("0190"), "FAILED", null, List.of("AUTHORIZING", "FAILED"), false),
+				Arguments.of(new AcquirerAnswer.Rejected("SIS0218"), "FAILED", null, List.of("AUTHORIZING", "FAILED"), false),
+				// Nothing is held yet; the card waits in the vault for the authorization after the challenge
+				Arguments.of(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq"), "REQUIRED_ACTION", null,
+						List.of("AUTHORIZING", "REQUIRED_ACTION"), true),
 				// The bank may have approved it: the payment must not look finished
-				Arguments.of(new AcquirerAnswer.NoAnswer(), "AUTHORIZING", null, List.of("AUTHORIZING")));
+				Arguments.of(new AcquirerAnswer.NoAnswer(), "AUTHORIZING", null, List.of("AUTHORIZING"), false));
 	}
 
 	@ParameterizedTest
 	@MethodSource("bankAnswers")
-	void savesWhatTheBankAnswered(AcquirerAnswer answer, String status, String reference, List<String> events) {
+	void savesWhatTheBankAnswered(AcquirerAnswer answer, String status, String reference, List<String> events, boolean cardKept) {
 		bank.willAnswer(answer);
 
 		MvcTestResult result = authorize(UUID.randomUUID().toString());
@@ -78,6 +91,33 @@ class AuthorizePaymentTest {
 		assertThat(testRepository.statusOf(paymentId)).isEqualTo(status);
 		assertThat(testRepository.referenceOf(paymentId)).isEqualTo(reference);
 		assertThat(testRepository.eventStatuses(paymentId)).containsExactlyElementsOf(events);
+		assertThat(testRepository.cardTokenOf(paymentId) != null).as("card kept in the vault").isEqualTo(cardKept);
+	}
+
+	/** The test decrypts the row itself: the vault has no open() yet, and its own code must not judge itself. */
+	@Test
+	void aChallengeKeepsTheCardEncryptedForItsPaymentOnly() throws Exception {
+		bank.willAnswer(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq"));
+
+		authorize(UUID.randomUUID().toString());
+
+		UUID token = testRepository.cardTokenOf(paymentId);
+		TestRepository.VaultRow row = testRepository.vaultRow(token);
+
+		assertThat(row.iv()).hasSize(12);
+		assertThat(row.keyVersion()).isEqualTo((short) 1);
+		assertThat(Duration.between(row.createdAt(), row.expiresAt())).isEqualTo(Duration.ofMinutes(15));
+		assertThat(new String(decrypt(row, token), StandardCharsets.UTF_8)).isEqualTo("4548810000000003|12|2049|012");
+
+		// The token is the AAD: the same ciphertext under another payment's token doesn't open
+		assertThatThrownBy(() -> decrypt(row, UUID.randomUUID())).isInstanceOf(AEADBadTagException.class);
+	}
+
+	private byte[] decrypt(TestRepository.VaultRow row, UUID aadToken) throws Exception {
+		Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+		cipher.init(Cipher.DECRYPT_MODE, vaultKeys.keyFor(row.keyVersion()), new GCMParameterSpec(128, row.iv()));
+		cipher.updateAAD(aadToken.toString().getBytes(StandardCharsets.UTF_8));
+		return cipher.doFinal(row.ciphertext());
 	}
 
 	@Test
@@ -162,6 +202,30 @@ class AuthorizePaymentTest {
 		assertThat(testRepository.referenceOf(paymentId)).isNull();
 		assertThat(testRepository.eventStatuses(paymentId)).isEmpty();
 		assertThat(bank.requests()).isEmpty();
+	}
+
+	/**
+	 * Many authorizations of one payment at the same time, each with its own key: exactly one moves it out of
+	 * CREATED, and the bank is asked once. The others get 409 before any bank call.
+	 */
+	@Test
+	void authorizationsAtTheSameTimeCallTheBankOnce() throws Exception {
+		bank.willAnswer(new AcquirerAnswer.Approved("ref-1"));
+
+		List<Callable<MvcTestResult>> requests = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			String idempotencyKey = UUID.randomUUID().toString();
+			requests.add(() -> authorize(idempotencyKey));
+		}
+
+		List<Integer> statuses = AllAtOnce.statuses(requests);
+
+		assertThat(statuses).containsOnlyOnce(HttpStatus.OK.value());
+		assertThat(statuses).filteredOn(status -> status != HttpStatus.OK.value())
+				.containsOnly(HttpStatus.CONFLICT.value());
+		assertThat(bank.requests()).hasSize(1);
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("AUTHORIZED");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("AUTHORIZING", "AUTHORIZED");
 	}
 
 	private MvcTestResult authorize(String idempotencyKey) {

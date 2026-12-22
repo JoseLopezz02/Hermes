@@ -33,6 +33,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: root
       SPRING_DATA_REDIS_HOST: redis
       REDSYS_SECRET_KEY: ${REDSYS_SECRET_KEY:-}
+      CARD_VAULT_KEY_V1: ${CARD_VAULT_KEY_V1:-}
 
   frontend:
     build: ./frontend

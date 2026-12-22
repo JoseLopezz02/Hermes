@@ -1,7 +1,6 @@
 package com.gateway.util.query;
 
 
-import com.gateway.util.Debug;
 
 import java.util.Locale;
 import java.util.Map;
@@ -147,7 +146,6 @@ public class QueryUtil {
     private static String callerFrame() {
         return WALKER.walk(frames -> frames
                 .filter(frame -> frame.getClassName().startsWith(APP_PACKAGE))
-                .filter(frame -> !frame.getClassName().startsWith(Debug.class.getName()))
                 .filter(frame -> !frame.getClassName().equals(QueryUtil.class.getName()))
                 .filter(frame -> !frame.getClassName().contains("DebugConfigurer"))
                 .map(frame -> {

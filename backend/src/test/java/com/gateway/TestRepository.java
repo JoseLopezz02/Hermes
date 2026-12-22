@@ -1,5 +1,6 @@
 package com.gateway;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -117,6 +118,33 @@ public class TestRepository {
 				.param("key", idempotencyKey)
 				.query(UUID.class)
 				.single();
+	}
+
+	/** The payment's {@code card_token}: null when no card was kept. Read through a record, as a lone NULL can't be. */
+	public UUID cardTokenOf(UUID payment) {
+		return jdbcClient.sql("SELECT id, card_token FROM payment_order WHERE id = :id")
+				.param("id", payment)
+				.query(CardTokenOfPayment.class)
+				.single()
+				.cardToken();
+	}
+
+	/** The vault's row for {@code token}, as the database holds it. */
+	public VaultRow vaultRow(UUID token) {
+		return jdbcClient.sql("""
+				SELECT token, ciphertext, iv, created_at, expires_at, key_version
+				FROM card_vault
+				WHERE token = :token
+				""")
+				.param("token", token)
+				.query(VaultRow.class)
+				.single();
+	}
+
+	public record CardTokenOfPayment(UUID id, UUID cardToken) {
+	}
+
+	public record VaultRow(UUID token, byte[] ciphertext, byte[] iv, Instant createdAt, Instant expiresAt, short keyVersion) {
 	}
 
 	/** A {@code payment_order} row as the database holds it. */

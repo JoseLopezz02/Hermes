@@ -1,4 +1,8 @@
 # Added on top of src/main/resources/application-dev.yaml, only in tests.
 app:
+  card-vault:
+    keys:
+      # Test fixture only: 32 zero bytes, never used by the running gateway.
+      "1": AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   acquirer:
     provider: fake # FakeAcquirer: no test may call a real bank, not even its test environment

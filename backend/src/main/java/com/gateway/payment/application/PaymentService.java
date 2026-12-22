@@ -16,6 +16,8 @@ import com.gateway.payment.adapter.web.response.*;
 import com.gateway.payment.domain.*;
 import com.gateway.util.CardValidationUtil;
 import com.gateway.util.HashUtil;
+import com.gateway.vault.application.CardData;
+import com.gateway.vault.application.CardVaultService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,17 +35,20 @@ public class PaymentService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final Acquirer acquirer;
+    private final CardVaultService cardVaultService;
 
     public PaymentService(MessageResolver messageResolver,
                           PaymentOrderRepository paymentOrderRepository,
                           TransactionTemplate transactionTemplate,
                           Clock clock,
-                          Acquirer acquirer) {
+                          Acquirer acquirer,
+                          CardVaultService cardVaultService) {
         this.messageResolver = messageResolver;
         this.paymentOrderRepository = paymentOrderRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.acquirer = acquirer;
+        this.cardVaultService = cardVaultService;
     }
 
     public PaymentOrderResponse createPaymentOrder(UUID merchantId,
@@ -163,9 +168,12 @@ public class PaymentService {
             case AcquirerAnswer.Approved(String acquirerReference) ->
                     saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.AUTHORIZED, acquirerReference);
 
-            // A challenge holds nothing. FAILED until REQUIRES_ACTION and the shopper's return exist (milestone 3b)
-            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _, AcquirerAnswer.ChallengeRequired _ ->
+            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
                     saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.FAILED, null);
+
+
+            case AcquirerAnswer.ChallengeRequired _ ->
+                    saveChallenge(merchant.id(), paymentId, request);
 
             case AcquirerAnswer.NoAnswer _ -> payment;
         };
@@ -410,6 +418,36 @@ public class PaymentService {
         return transactionTemplate.execute(_ -> moveWithEvent(merchantId, paymentId, waiting, result, acquirerReference));
     }
 
+    /**
+     * One transaction for the status, its event, the card and the token: a crash can't leave REQUIRED_ACTION
+     * without its card, nor a card that no payment points to. The vault joins this transaction.
+     */
+    private PaymentOrderModel saveChallenge(UUID merchantId, UUID paymentId, AuthorizeRequest request) {
+        return transactionTemplate.execute(_ -> {
+
+            PaymentOrderModel updated = moveWithEvent(
+                    merchantId,
+                    paymentId,
+                    PaymentOrderStatus.AUTHORIZING,
+                    PaymentOrderStatus.REQUIRED_ACTION,
+                    null
+            );
+
+            UUID cardToken = cardVaultService.save(new CardData(
+                    request.cardNumber(),
+                    request.expiryMonth(),
+                    request.expiryYear(),
+                    request.cvc()
+            ));
+
+            if(!paymentOrderRepository.saveCardToken(merchantId, paymentId, cardToken)){
+                throw new IllegalStateException("Payment %s disappeared while saving its card".formatted(paymentId));
+            }
+
+            return updated;
+        });
+    }
+
     private PaymentOrderModel saveRefundResult(UUID merchantId,
                                                UUID paymentId,
                                                UUID refundId,
@@ -477,7 +515,7 @@ public class PaymentService {
             case CAPTURING -> "error.capturing";
             case VOIDING -> "error.voiding";
             case REFUNDING -> "error.refunding";
-            case CREATED, AUTHORIZED, CAPTURED, VOIDED, REFUNDED, CANCELLED, FAILED ->
+            default ->
                     throw new IllegalArgumentException(waiting + " doesn't wait for the bank");
         };
     }

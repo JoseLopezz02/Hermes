@@ -2,7 +2,10 @@ package com.gateway.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -224,6 +227,28 @@ class CapturePaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(bank.captures()).isEmpty();
+	}
+
+	/**
+	 * Many captures of one payment at the same time, each with its own key: exactly one moves it out of
+	 * AUTHORIZED, and the bank takes the money once. The others get 409 before any bank call.
+	 */
+	@Test
+	void capturesAtTheSameTimeTakeTheMoneyOnce() throws Exception {
+		List<Callable<MvcTestResult>> requests = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			String idempotencyKey = UUID.randomUUID().toString();
+			requests.add(() -> capture(paymentId, idempotencyKey));
+		}
+
+		List<Integer> statuses = AllAtOnce.statuses(requests);
+
+		assertThat(statuses).containsOnlyOnce(HttpStatus.OK.value());
+		assertThat(statuses).filteredOn(status -> status != HttpStatus.OK.value())
+				.containsOnly(HttpStatus.CONFLICT.value());
+		assertThat(bank.captures()).hasSize(1);
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CAPTURED");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactly("CAPTURING", "CAPTURED");
 	}
 
 	private MvcTestResult capture(UUID payment, String idempotencyKey) {

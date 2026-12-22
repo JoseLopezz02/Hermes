@@ -11,5 +11,6 @@ public enum PaymentOrderStatus {
     REFUNDING,
     FAILED,
     VOIDING,
-    VOIDED
+    VOIDED,
+    REQUIRED_ACTION
 }

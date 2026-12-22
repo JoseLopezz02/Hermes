@@ -2,7 +2,10 @@ package com.gateway.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -240,6 +243,42 @@ class VoidPaymentTest {
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(bank.cancels()).isEmpty();
+	}
+
+	/**
+	 * Captures and voids of one AUTHORIZED payment at the same time, each with its own key: exactly one request
+	 * moves it, and the bank hears only that one. A payment both captured and voided would be money taken
+	 * from a hold the bank already released.
+	 */
+	@Test
+	void capturesAndVoidsAtTheSameTimeMoveThePaymentOnce() throws Exception {
+		List<Callable<MvcTestResult>> requests = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			String captureKey = UUID.randomUUID().toString();
+			String voidKey = UUID.randomUUID().toString();
+			requests.add(() -> capture(paymentId, captureKey)); // even positions
+			requests.add(() -> voidPayment(paymentId, voidKey)); // odd positions
+		}
+
+		List<Integer> statuses = AllAtOnce.statuses(requests);
+
+		assertThat(statuses).containsOnlyOnce(HttpStatus.OK.value());
+		assertThat(statuses).filteredOn(status -> status != HttpStatus.OK.value())
+				.containsOnly(HttpStatus.CONFLICT.value());
+
+		boolean captureWon = statuses.indexOf(HttpStatus.OK.value()) % 2 == 0;
+		assertThat(bank.captures()).hasSize(captureWon ? 1 : 0);
+		assertThat(bank.cancels()).hasSize(captureWon ? 0 : 1);
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo(captureWon ? "CAPTURED" : "VOIDED");
+		assertThat(testRepository.eventStatuses(paymentId)).containsExactlyElementsOf(
+				captureWon ? List.of("CAPTURING", "CAPTURED") : List.of("VOIDING", "VOIDED"));
+	}
+
+	private MvcTestResult capture(UUID payment, String idempotencyKey) {
+		return mvc.post().uri("/api/v1/payment/{id}/capture", payment)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+				.header("Idempotency-Key", idempotencyKey)
+				.exchange();
 	}
 
 	private MvcTestResult voidPayment(UUID payment, String idempotencyKey) {
