@@ -1,6 +1,7 @@
 package com.gateway.payment.adapter.db;
 
 import com.gateway.payment.domain.IdempotencyKey;
+import com.gateway.payment.domain.PaymentChallenge;
 import com.gateway.payment.domain.PaymentOrderModel;
 import com.gateway.payment.domain.PaymentOrderStatus;
 import com.gateway.payment.domain.RefundStatus;
@@ -8,17 +9,18 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public class PaymentOrderRepository {
+public class PaymentRepository {
 
     private final JdbcClient jdbcClient;
 
 
-    public PaymentOrderRepository(JdbcClient jdbcClient) {
+    public PaymentRepository(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
@@ -148,6 +150,55 @@ public class PaymentOrderRepository {
                 .param("paymentId", paymentId)
                 .param("merchantId", merchantId)
                 .update() == 1;
+    }
+
+    public void forgetCardToken(UUID paymentId) {
+        jdbcClient.sql("""
+                            UPDATE payment_order
+                                SET card_token = NULL,
+                                    updated_at = now()
+                            WHERE id = :paymentId
+                        """)
+                .param("paymentId", paymentId)
+                .update();
+    }
+
+    public void saveChallenge(UUID paymentId,
+                              String tokenHash,
+                              String acsUrl,
+                              String creq,
+                              String messageVersion,
+                              String returnUrl,
+                              Instant createdAt,
+                              Instant expiresAt) {
+        jdbcClient.sql("""
+                    INSERT INTO payment_challenge (payment_order_id, token_hash, acs_url, creq, message_version,
+                                                   return_url, created_at, expires_at)
+                        VALUES (:paymentId, :tokenHash, :acsUrl, :creq, :messageVersion,
+                                :returnUrl, :createdAt, :expiresAt)
+                """)
+                .param("paymentId", paymentId)
+                .param("tokenHash", tokenHash)
+                .param("acsUrl", acsUrl)
+                .param("creq", creq)
+                .param("messageVersion", messageVersion)
+                .param("returnUrl", returnUrl)
+                .param("createdAt", createdAt.atOffset(ZoneOffset.UTC)) // the driver binds no Instant
+                .param("expiresAt", expiresAt.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    public Optional<PaymentChallenge> findChallenge(String tokenHash) {
+        return jdbcClient.sql("""
+                    SELECT p.id AS payment_id, p.merchant_id, p.amount, p.currency, p.status, p.card_token,
+                           c.acs_url, c.creq, c.message_version, c.return_url, c.expires_at
+                        FROM payment_challenge c
+                        JOIN payment_order p ON p.id = c.payment_order_id
+                    WHERE c.token_hash = :tokenHash
+                """)
+                .param("tokenHash", tokenHash)
+                .query(PaymentChallenge.class)
+                .optional();
     }
 
     public UUID saveRefund(UUID paymentId, long amount, RefundStatus status) {

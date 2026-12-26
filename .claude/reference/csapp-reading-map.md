@@ -28,7 +28,7 @@ Milestone 7 (fraud rules) has no stop: its maths is Bayes' rule, which this book
 
 **1. State machine.** The book's `count++` with two threads has the same shape as two captures of one payment: read, check, write. A progress graph draws every possible order of the steps, so it is a proof and not one lucky test run.
 - Question: draw the graph for two captures with `SELECT`, check and `UPDATE` as separate steps, and mark the unsafe region. What happens to that region with `UPDATE ... WHERE status = :expected`?
-- In the code: `PaymentOrderRepository.moveStatus`, `PerKeyRateLimiter`, and `AllAtOnce` in the tests.
+- In the code: `PaymentRepository.moveStatus`, `PerKeyRateLimiter`, and `AllAtOnce` in the tests.
 
 **2. Money, Luhn and the vault.** A Java `long` is arithmetic modulo 2⁶⁴; Luhn is modulo 10 and RSA modulo n, so this prepares topic 5. XOR (2.1.6, 2.1.7) is how AES-GCM mixes its key stream with the card. 2.4.1 shows why money is never a `double`.
 - Questions: with 8 bits, what is 100 + 100, and how can you detect the overflow from the signs alone? If two cards are encrypted with the same key and the same IV, what is ciphertext 1 XOR ciphertext 2?

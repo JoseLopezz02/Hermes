@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.gateway.TestRepository;
 import com.gateway.TestcontainersConfiguration;
-import com.gateway.payment.adapter.db.PaymentOrderRepository;
+import com.gateway.payment.adapter.db.PaymentRepository;
 import com.gateway.payment.application.PaymentService;
 
 /** Creating a payment, from the HTTP request to the rows in PostgreSQL. */
@@ -59,7 +59,7 @@ class CreatePaymentTest {
 
 	/** The real repository; one test makes its second INSERT fail. */
 	@MockitoSpyBean
-	private PaymentOrderRepository paymentOrderRepository;
+	private PaymentRepository paymentRepository;
 
 	private String apiKey;
 	private UUID merchantId;
@@ -100,7 +100,7 @@ class CreatePaymentTest {
 	@Test
 	void ifTheEventCannotBeSavedThePaymentIsNotSavedEither() {
 		doThrow(new DataIntegrityViolationException("Simulated: the event can't be saved"))
-				.when(paymentOrderRepository).savePaymentEvent(any(), any());
+				.when(paymentRepository).savePaymentEvent(any(), any());
 
 		assertThatThrownBy(() -> paymentService.createPaymentOrder(
 				merchantId,
@@ -200,7 +200,7 @@ class CreatePaymentTest {
 		doAnswer(call -> {
 			insideTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
 			return call.callRealMethod();
-		}).when(paymentOrderRepository).findPaymentOrder(any(), any());
+		}).when(paymentRepository).findPaymentOrder(any(), any());
 
 		createPayment("order-1", HUNDRED_EUROS);
 		createPayment("order-1", HUNDRED_EUROS);
@@ -255,7 +255,7 @@ class CreatePaymentTest {
 	void ifTheFirstRequestFailsItsKeyIsFreeAgain() {
 		doThrow(new DataIntegrityViolationException("Simulated: the event can't be saved"))
 				.doCallRealMethod()
-				.when(paymentOrderRepository).savePaymentEvent(any(), any());
+				.when(paymentRepository).savePaymentEvent(any(), any());
 
 		assertThatThrownBy(() -> paymentService.createPaymentOrder(merchantId, 10000, "EUR", "order-1"))
 				.isInstanceOf(DataIntegrityViolationException.class);

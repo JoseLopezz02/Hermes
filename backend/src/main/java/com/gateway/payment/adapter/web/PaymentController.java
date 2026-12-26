@@ -43,6 +43,14 @@ public class PaymentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(payment);
     }
 
+    @GetMapping("/payment/{id}")
+    public ResponseEntity<PaymentOrderResponse> getPayment(@AuthenticationPrincipal(errorOnInvalidType = true)
+                                                           AuthenticatedMerchant merchant,
+                                                           @PathVariable UUID id) {
+
+        return ResponseEntity.ok(paymentService.findPayment(merchant.id(), id));
+    }
+
     @PostMapping("/payment/{id}/authorize")
     public ResponseEntity<AuthorizeResponse> authorize(@AuthenticationPrincipal(errorOnInvalidType = true)
                                                        AuthenticatedMerchant merchant,

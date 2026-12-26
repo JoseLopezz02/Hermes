@@ -32,7 +32,8 @@ public class CipherService {
 
         short version = vaultKeys.activeKeyVersion();
 
-        byte[] iv = SECURE_RANDOM.generateSeed(12);
+        byte[] iv = new byte[12];
+        SECURE_RANDOM.nextBytes(iv);
         Cipher ciphertext = Cipher.getInstance(CRYPTOGRAPHIC_CIPHER_TYPE);
 
         ciphertext.init(
@@ -46,6 +47,27 @@ public class CipherService {
         byte[] cipherToArr = ciphertext.doFinal(plainText);
 
         return new Sealed(iv, cipherToArr, version);
+    }
+
+    /**
+     * The opposite of {@link #seal}, with the key of the version the row was sealed with, not today's active
+     * one. Throws {@link AEADBadTagException} when the tag doesn't match: a changed byte, another key, or
+     * another token as AAD. Never return anything then.
+     */
+    public String open(UUID token, Sealed sealed) throws NoSuchPaddingException, NoSuchAlgorithmException,
+                                                         InvalidAlgorithmParameterException, InvalidKeyException,
+                                                         IllegalBlockSizeException, BadPaddingException {
+
+        Cipher cipher = Cipher.getInstance(CRYPTOGRAPHIC_CIPHER_TYPE);
+
+        cipher.init(
+                Cipher.DECRYPT_MODE,
+                vaultKeys.keyFor(sealed.version()),
+                new GCMParameterSpec(128, sealed.iv())
+        );
+        cipher.updateAAD(token.toString().getBytes(StandardCharsets.UTF_8));
+
+        return new String(cipher.doFinal(sealed.ciphertext()), StandardCharsets.UTF_8);
     }
 
     /*

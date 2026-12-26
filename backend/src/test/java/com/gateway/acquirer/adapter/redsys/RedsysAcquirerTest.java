@@ -27,6 +27,7 @@ import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
 import com.gateway.acquirer.application.CancelRequest;
 import com.gateway.acquirer.application.CaptureRequest;
+import com.gateway.acquirer.application.ChallengeCompletion;
 import com.gateway.acquirer.application.RefundRequest;
 import com.gateway.http.ExternalApiService;
 import com.gateway.logging.LogLevel;
@@ -47,7 +48,9 @@ class RedsysAcquirerTest {
 	private static final String CARD = "4548810000000003";
 	private static final UUID PAYMENT_ID = UUID.fromString("019b2a52-5a3c-7c1e-9d2f-3b8f0c6d1e2a");
 	private static final String ORDER = RedsysAcquirer.orderNumber(PAYMENT_ID);
-	private static final String NOTIFICATION_URL = "http://localhost:8080/api/3ds/notification";
+
+	// Each payment's own: the gateway adds the challenge's token to the configured one
+	private static final String NOTIFICATION_URL = "http://localhost:8080/api/3ds/notification/a-token";
 	private static final AuthorizationRequest.Browser BROWSER = new AuthorizationRequest.Browser(
 			"text/html", "Mozilla/5.0", "es-ES", false, true, 24, 900, 1440, -60);
 
@@ -120,8 +123,7 @@ class RedsysAcquirerTest {
 				"http://localhost:" + redsys.getAddress().getPort() + "/sis/rest",
 				"999008881",
 				"1",
-				KEY,
-				NOTIFICATION_URL);
+				KEY);
 	}
 
 	private static void respond(HttpExchange exchange, int status, String answer) throws IOException {
@@ -217,7 +219,7 @@ class RedsysAcquirerTest {
 				 "Ds_EMV3DS":{"threeDSInfo":"ChallengeRequest","protocolVersion":"2.1.0","acsURL":"%s","CReq":"%s"}}
 				""".formatted(ORDER, ACS_URL, CREQ));
 
-		assertThat(authorize()).isEqualTo(new AcquirerAnswer.ChallengeRequired(ACS_URL, CREQ));
+		assertThat(authorize()).isEqualTo(new AcquirerAnswer.ChallengeRequired(ACS_URL, CREQ, "2.1.0"));
 		verifyNoInteractions(systemLogWriter);
 	}
 
@@ -228,6 +230,78 @@ class RedsysAcquirerTest {
 				""".formatted(ORDER, CREQ));
 
 		assertThat(authorize()).isEqualTo(new AcquirerAnswer.Rejected("INVALID_CHALLENGE"));
+	}
+
+	/** The authorization after the challenge sends the version back: without it the challenge can't end. */
+	@Test
+	void aChallengeWithoutItsVersionIsRejected() {
+		answer = signed(ORDER, """
+				{"Ds_Order":"%s","Ds_EMV3DS":{"threeDSInfo":"ChallengeRequest","acsURL":"%s","CReq":"%s"}}
+				""".formatted(ORDER, ACS_URL, CREQ));
+
+		assertThat(authorize()).isEqualTo(new AcquirerAnswer.Rejected("INVALID_CHALLENGE"));
+	}
+
+	/** The shopper's browser posts to the issuer's page from ours: only a web URL can be its form's action. */
+	@ParameterizedTest
+	@ValueSource(strings = { "javascript:alert(1)", "/sis-simulador-web/authenticationRequest.jsp", "ftp://acs.example/page" })
+	void aChallengeWhosePageIsNotAWebUrlIsRejected(String acsUrl) {
+		answer = signed(ORDER, """
+				{"Ds_Order":"%s","Ds_EMV3DS":{"threeDSInfo":"ChallengeRequest","protocolVersion":"2.1.0","acsURL":"%s","CReq":"%s"}}
+				""".formatted(ORDER, acsUrl, CREQ));
+
+		assertThat(authorize()).isEqualTo(new AcquirerAnswer.Rejected("INVALID_CHALLENGE"));
+	}
+
+	/**
+	 * Redsys's "Segundo trataPeticion" (pagosonline.redsys.es, "Realizar un pago"): the same order, the card,
+	 * its expiry and the CVV again, and the CRes with the challenge's version. No card check first.
+	 */
+	@Test
+	void afterTheChallengeSendsTheCardAndTheCResWithTheSameOrder() {
+		answer = signedAnswer(ORDER, "0000");
+
+		assertThat(afterChallenge()).isEqualTo(new AcquirerAnswer.Approved(ORDER));
+
+		JsonNode message = jsonMapper.readTree(receivedBody);
+		String parameters = message.path("Ds_MerchantParameters").asString();
+		assertThat(receivedPath).isEqualTo("/sis/rest/trataPeticionREST");
+		assertThat(cardCheckBody).as("the card check").isNull();
+		assertThat(signature.isValid(ORDER, parameters, message.path("Ds_Signature").asString())).isTrue();
+		assertThat(jsonMapper.readTree(Base64.getUrlDecoder().decode(parameters))).isEqualTo(jsonMapper.readTree("""
+				{
+					"DS_MERCHANT_MERCHANTCODE": "999008881",
+					"DS_MERCHANT_TERMINAL": "1",
+					"DS_MERCHANT_TRANSACTIONTYPE": "1",
+					"DS_MERCHANT_ORDER": "%s",
+					"DS_MERCHANT_AMOUNT": "10000",
+					"DS_MERCHANT_CURRENCY": "978",
+					"DS_MERCHANT_PAN": "4548810000000003",
+					"DS_MERCHANT_EXPIRYDATE": "4903",
+					"DS_MERCHANT_CVV2": "012",
+					"DS_MERCHANT_EMV3DS": {
+						"threeDSInfo": "ChallengeResponse",
+						"protocolVersion": "2.1.0",
+						"cres": "the-cres"
+					}
+				}
+				""".formatted(ORDER)));
+	}
+
+	@Test
+	void afterTheChallengeAnotherResponseIsDeclined() {
+		answer = signedAnswer(ORDER, "0184");
+
+		assertThat(afterChallenge()).isEqualTo(new AcquirerAnswer.Declined("0184"));
+	}
+
+	/** This call holds the money like the first authorization: a timeout is an unknown outcome. */
+	@Test
+	void afterTheChallengeATimeoutIsAnUnknownOutcome() {
+		silent = true;
+
+		assertThat(afterChallenge()).isEqualTo(new AcquirerAnswer.NoAnswer());
+		assertThat(savedLog().reason()).isEqualTo(LogReason.ACQUIRER_UNKNOWN_OUTCOME);
 	}
 
 	/** The card check holds nothing: a timeout there must not leave the payment waiting as after NoAnswer. */
@@ -588,7 +662,12 @@ class RedsysAcquirerTest {
 	}
 
 	private AcquirerAnswer authorize(long amount, String currency) {
-		return acquirer.authorize(new AuthorizationRequest(PAYMENT_ID, amount, currency, CARD, 3, 2049, "012", BROWSER));
+		return acquirer.authorize(new AuthorizationRequest(PAYMENT_ID, amount, currency, CARD, 3, 2049, "012", BROWSER, NOTIFICATION_URL));
+	}
+
+	private AcquirerAnswer afterChallenge() {
+		return acquirer.authorizeAfterChallenge(
+				new ChallengeCompletion(PAYMENT_ID, 10000, "EUR", CARD, 3, 2049, "012", "the-cres", "2.1.0"));
 	}
 
 	private AcquirerAnswer capture() {

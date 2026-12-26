@@ -32,6 +32,8 @@ import com.gateway.TestcontainersConfiguration;
 import com.gateway.acquirer.FakeAcquirer;
 import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
+import com.gateway.util.HashUtil;
+import com.jayway.jsonpath.JsonPath;
 import com.gateway.vault.config.VaultKeys;
 
 import javax.crypto.AEADBadTagException;
@@ -73,7 +75,7 @@ class AuthorizePaymentTest {
 				Arguments.of(new AcquirerAnswer.Declined("0190"), "FAILED", null, List.of("AUTHORIZING", "FAILED"), false),
 				Arguments.of(new AcquirerAnswer.Rejected("SIS0218"), "FAILED", null, List.of("AUTHORIZING", "FAILED"), false),
 				// Nothing is held yet; the card waits in the vault for the authorization after the challenge
-				Arguments.of(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq"), "REQUIRED_ACTION", null,
+				Arguments.of(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq", "2.2.0"), "REQUIRED_ACTION", null,
 						List.of("AUTHORIZING", "REQUIRED_ACTION"), true),
 				// The bank may have approved it: the payment must not look finished
 				Arguments.of(new AcquirerAnswer.NoAnswer(), "AUTHORIZING", null, List.of("AUTHORIZING"), false));
@@ -97,7 +99,7 @@ class AuthorizePaymentTest {
 	/** The test decrypts the row itself: the vault has no open() yet, and its own code must not judge itself. */
 	@Test
 	void aChallengeKeepsTheCardEncryptedForItsPaymentOnly() throws Exception {
-		bank.willAnswer(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq"));
+		bank.willAnswer(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "creq", "2.2.0"));
 
 		authorize(UUID.randomUUID().toString());
 
@@ -126,9 +128,94 @@ class AuthorizePaymentTest {
 
 		authorize(UUID.randomUUID().toString());
 
-		assertThat(bank.requests()).containsExactly(
+		assertThat(bank.requests()).hasSize(1);
+		AuthorizationRequest sent = bank.requests().getFirst();
+		assertThat(sent).usingRecursiveComparison().ignoringFields("notificationUrl").isEqualTo(
 				new AuthorizationRequest(paymentId, 10000, "EUR", "4548810000000003", 12, 2049, "012",
-						new AuthorizationRequest.Browser("text/html", "Mozilla/5.0", "es-ES", false, true, 24, 900, 1440, -60)));
+						new AuthorizationRequest.Browser("text/html", "Mozilla/5.0", "es-ES", false, true, 24, 900, 1440, -60),
+						null));
+		assertThat(sent.notificationUrl()).matches("http://localhost:8080/api/3ds/notification/[A-Za-z0-9_-]{43}");
+	}
+
+	/**
+	 * The shop gets the gateway's page, not the issuer's. Its token is the one in the notificationURL the bank
+	 * got, and the database holds only its hash.
+	 */
+	@Test
+	void aChallengeAnswersWithTheGatewaysPageAndSavesOnlyTheTokensHash() throws Exception {
+		bank.willAnswer(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "the-creq", "2.2.0"));
+
+		MvcTestResult result = authorize(UUID.randomUUID().toString());
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		String redirectUrl = JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.redirectUrl");
+		assertThat(redirectUrl).matches("http://localhost:8080/api/3ds/challenge/[A-Za-z0-9_-]{43}");
+		String token = redirectUrl.substring(redirectUrl.lastIndexOf('/') + 1);
+		assertThat(bank.requests().getFirst().notificationUrl()).isEqualTo("http://localhost:8080/api/3ds/notification/" + token);
+
+		TestRepository.ChallengeRow challenge = testRepository.challengeOf(paymentId);
+		assertThat(challenge.tokenHash()).isEqualTo(HashUtil.sha256(token)).isNotEqualTo(token);
+		assertThat(challenge.acsUrl()).isEqualTo("https://acs.example/challenge");
+		assertThat(challenge.creq()).isEqualTo("the-creq");
+		assertThat(challenge.messageVersion()).isEqualTo("2.2.0");
+		assertThat(challenge.returnUrl()).isEqualTo("https://shop.example/return");
+		assertThat(Duration.between(challenge.createdAt(), challenge.expiresAt())).isEqualTo(Duration.ofMinutes(15));
+	}
+
+	@Test
+	void onlyAChallengeHasARedirectUrl() {
+		bank.willAnswer(new AcquirerAnswer.Approved("ref-1"));
+
+		MvcTestResult result = authorize(UUID.randomUUID().toString());
+
+		assertThat(result).bodyJson().doesNotHavePath("$.redirectUrl");
+	}
+
+	/** The URL is shown once: only its hash is saved, so a retry can't rebuild it. */
+	@Test
+	void aRetryAfterAChallengeGetsRequiredActionWithoutTheUrl() {
+		bank.willAnswer(new AcquirerAnswer.ChallengeRequired("https://acs.example/challenge", "the-creq", "2.2.0"));
+		String idempotencyKey = UUID.randomUUID().toString();
+
+		authorize(idempotencyKey);
+		MvcTestResult retry = authorize(idempotencyKey);
+
+		assertThat(retry).hasStatus(HttpStatus.OK);
+		assertThat(retry).bodyJson().extractingPath("$.status").isEqualTo("REQUIRED_ACTION");
+		assertThat(retry).bodyJson().doesNotHavePath("$.redirectUrl");
+		assertThat(bank.requests()).hasSize(1);
+	}
+
+	/** Checked before AUTHORIZING is saved: without it, a challenge would have nowhere to send the shopper back. */
+	@ParameterizedTest
+	@MethodSource("invalidReturnUrls")
+	void aMissingOrInvalidReturnUrlGets400AndNothingMoves(String returnUrl) {
+		bank.willAnswer(new AcquirerAnswer.Approved("ref-1"));
+
+		MvcTestResult result = authorize(UUID.randomUUID().toString(), """
+				{"cardNumber": "4548810000000003", "expiryMonth": 12, "expiryYear": 2049, "cvc": "012",
+				 "browser": {"acceptHeader": "text/html", "userAgent": "Mozilla/5.0", "language": "es-ES",
+				             "javaEnabled": false, "javascriptEnabled": true, "colorDepth": 24,
+				             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60}%s}
+				""".formatted(returnUrl));
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(result).bodyJson().extractingPath("$.message").asString().startsWith("The returnUrl is not valid");
+		assertThat(testRepository.statusOf(paymentId)).isEqualTo("CREATED");
+		assertThat(testRepository.eventStatuses(paymentId)).isEmpty();
+		assertThat(bank.requests()).isEmpty();
+	}
+
+	static Stream<String> invalidReturnUrls() {
+		return Stream.of(
+				"",
+				", \"returnUrl\": null",
+				", \"returnUrl\": \"\"",
+				", \"returnUrl\": \"/return\"",
+				", \"returnUrl\": \"shop.example/return\"",
+				", \"returnUrl\": \"javascript:alert(1)\"",
+				", \"returnUrl\": \"ftp://shop.example/return\"",
+				", \"returnUrl\": \"https://shop.example/%s\"".formatted("a".repeat(2049)));
 	}
 
 	/** The check runs before AUTHORIZING is saved: after it, a missing browser would leave the payment stuck. */
@@ -233,7 +320,8 @@ class AuthorizePaymentTest {
 				{"cardNumber": "4548810000000003", "expiryMonth": 12, "expiryYear": 2049, "cvc": "012",
 				 "browser": {"acceptHeader": "text/html", "userAgent": "Mozilla/5.0", "language": "es-ES",
 				             "javaEnabled": false, "javascriptEnabled": true, "colorDepth": 24,
-				             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60}}
+				             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60},
+				 "returnUrl": "https://shop.example/return"}
 				""");
 	}
 

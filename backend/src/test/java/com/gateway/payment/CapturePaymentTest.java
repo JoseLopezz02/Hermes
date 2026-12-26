@@ -267,7 +267,8 @@ class CapturePaymentTest {
 						{"cardNumber": "4548810000000003", "expiryMonth": 12, "expiryYear": 2049, "cvc": "012",
 						 "browser": {"acceptHeader": "text/html", "userAgent": "Mozilla/5.0", "language": "es-ES",
 						             "javaEnabled": false, "javascriptEnabled": true, "colorDepth": 24,
-						             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60}}
+						             "screenHeight": 900, "screenWidth": 1440, "timeZoneOffset": -60},
+						 "returnUrl": "https://shop.example/return"}
 						""")
 				.exchange()).hasStatus(HttpStatus.OK);
 	}

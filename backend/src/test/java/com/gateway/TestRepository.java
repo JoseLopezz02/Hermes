@@ -141,6 +141,39 @@ public class TestRepository {
 				.single();
 	}
 
+	public ChallengeRow challengeOf(UUID payment) {
+		return jdbcClient.sql("""
+				SELECT token_hash, acs_url, creq, message_version, return_url, created_at, expires_at
+				FROM payment_challenge
+				WHERE payment_order_id = :id
+				""")
+				.param("id", payment)
+				.query(ChallengeRow.class)
+				.single();
+	}
+
+	public void expireChallenge(UUID payment) {
+		jdbcClient.sql("""
+				UPDATE payment_challenge
+				SET created_at = now() - interval '20 minutes',
+				    expires_at = now() - interval '5 minutes'
+				WHERE payment_order_id = :id
+				""")
+				.param("id", payment)
+				.update();
+	}
+
+	public boolean vaultHas(UUID token) {
+		return jdbcClient.sql("SELECT count(*) FROM card_vault WHERE token = :token")
+				.param("token", token)
+				.query(Long.class)
+				.single() > 0;
+	}
+
+	public record ChallengeRow(String tokenHash, String acsUrl, String creq, String messageVersion, String returnUrl,
+			Instant createdAt, Instant expiresAt) {
+	}
+
 	public record CardTokenOfPayment(UUID id, UUID cardToken) {
 	}
 

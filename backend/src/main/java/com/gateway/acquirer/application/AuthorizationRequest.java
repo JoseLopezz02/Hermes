@@ -6,6 +6,7 @@ import org.jspecify.annotations.NonNull;
 import java.util.UUID;
 
 
+
 public record AuthorizationRequest(UUID paymentId,
                                    long amount,
                                    String currency,
@@ -13,7 +14,8 @@ public record AuthorizationRequest(UUID paymentId,
                                    int expiryMonth,
                                    int expiryYear,
                                    String cvc,
-                                   Browser browser) {
+                                   Browser browser,
+                                   String notificationUrl) {
 
     public record Browser(String acceptHeader,
                           String userAgent,

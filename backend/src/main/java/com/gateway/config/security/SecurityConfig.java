@@ -25,6 +25,7 @@ public class SecurityConfig {
 
 	private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "DELETE", "PATCH");
 	private static final String API_PATTERN = "/api/v1/**";
+	private static final String THREE_DS_PATTERN = "/api/3ds/**";
 
 
 	private final List<String> allowedOrigins;
@@ -60,8 +61,27 @@ public class SecurityConfig {
 	}
 
 
+	/**
+	 * The shopper's browser during a 3D Secure challenge. It has no API key: the random token in the path is
+	 * the only thing that names the challenge, so every request is
+	 * let through and the service decides. No CSRF token: the issuer's page posts here from another site by
+	 * design, and there is no session or cookie to steal. No CORS: only top-level navigations come here.
+	 */
 	@Bean
 	@Order(2)
+	public SecurityFilterChain threeDSecureBrowser(HttpSecurity http) {
+		return http
+				.securityMatcher(THREE_DS_PATTERN)
+				.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+				.sessionManagement(session ->
+						session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.csrf(AbstractHttpConfigurer::disable)
+				.build();
+	}
+
+
+	@Bean
+	@Order(3)
 	public SecurityFilterChain everythingElse(HttpSecurity http) throws Exception {
 		return http
 				.authorizeHttpRequests(requests -> requests

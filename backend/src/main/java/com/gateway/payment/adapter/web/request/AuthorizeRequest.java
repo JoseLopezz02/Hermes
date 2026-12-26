@@ -3,7 +3,13 @@ package com.gateway.payment.adapter.web.request;
 
 import org.jspecify.annotations.NonNull;
 
-public record AuthorizeRequest(String cardNumber, int expiryMonth, int expiryYear, String cvc, Browser browser) {
+
+public record AuthorizeRequest(String cardNumber,
+                               int expiryMonth,
+                               int expiryYear,
+                               String cvc,
+                               Browser browser,
+                               String returnUrl) {
 
     /**
      * The shopper's browser, as the shop's checkout page reads it. 3D Secure sends it to the issuer, which

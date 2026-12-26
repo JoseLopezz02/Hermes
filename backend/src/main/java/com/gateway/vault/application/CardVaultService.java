@@ -8,7 +8,9 @@ import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 
 @Service
@@ -58,6 +60,25 @@ public class CardVaultService {
         return token;
     }
 
+
+    public Optional<CardData> open(UUID token) {
+        return cardVaultRepository.findUnexpired(token, clock.instant())
+                .map(row -> {
+
+                    try {
+                        return decode(cipherService.open(token, new Sealed(row.iv(), row.ciphertext(), row.keyVersion())));
+                    } catch (GeneralSecurityException e) {
+                        // A changed row, a lost key, or a row moved to another token. Never the card itself
+                        throw new IllegalStateException("The vault could not decrypt the card of token " + token, e);
+                    }
+
+                });
+    }
+
+    public void delete(UUID token) {
+        cardVaultRepository.delete(token);
+    }
+
     private static String encode(CardData cardData) {
         if (cardData.number().contains(SEPARATOR) || cardData.cvc().contains(SEPARATOR)) {
             throw new IllegalArgumentException("A card field contains the vault's separator"); // never the value itself
@@ -68,5 +89,15 @@ public class CardVaultService {
                 String.valueOf(cardData.expiryMonth()),
                 String.valueOf(cardData.expiryYear()),
                 cardData.cvc());
+    }
+
+    private static CardData decode(String plaintext) {
+        String[] fields = plaintext.split(Pattern.quote(SEPARATOR), -1);
+
+        if (fields.length != 4) {
+            throw new IllegalStateException("A vault row doesn't hold the 4 card fields"); // never the value itself
+        }
+
+        return new CardData(fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), fields[3]);
     }
 }

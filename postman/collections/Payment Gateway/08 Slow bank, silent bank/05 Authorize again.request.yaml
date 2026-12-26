@@ -27,7 +27,8 @@ body:
         "screenHeight": 900,
         "screenWidth": 1440,
         "timeZoneOffset": -60
-      }
+      },
+      "returnUrl": "https://shop.example/return"
     }
 scripts:
   - type: afterResponse

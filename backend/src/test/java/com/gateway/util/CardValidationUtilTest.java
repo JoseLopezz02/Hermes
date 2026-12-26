@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
-class CardDataValidationUtilTest {
+class CardValidationUtilTest {
 
     @Test
     void cardNumberHasFrom12To19Digits() {

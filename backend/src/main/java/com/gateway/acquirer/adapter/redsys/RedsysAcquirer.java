@@ -6,6 +6,7 @@ import com.gateway.acquirer.application.AuthorizationRequest;
 import com.gateway.acquirer.application.CancelRequest;
 import com.gateway.acquirer.application.RefundRequest;
 import com.gateway.acquirer.application.CaptureRequest;
+import com.gateway.acquirer.application.ChallengeCompletion;
 import com.gateway.http.ExternalApiService;
 import com.gateway.logging.LogReason;
 import com.gateway.logging.SystemLogService;
@@ -26,6 +27,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigInteger;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Base64;
 import java.util.Currency;
 import java.util.LinkedHashMap;
@@ -63,7 +66,6 @@ public class RedsysAcquirer implements Acquirer {
     private final String merchantCode;
     private final String terminal;
     private final RedsysSignature signature;
-    private final String notificationUrl;
 
     public RedsysAcquirer(ExternalApiService externalApiService,
                           SystemLogService systemLogService,
@@ -71,8 +73,7 @@ public class RedsysAcquirer implements Acquirer {
                           @Value("${app.acquirer.redsys.url}") String url,
                           @Value("${app.acquirer.redsys.merchant-code}") String merchantCode,
                           @Value("${app.acquirer.redsys.terminal}") String terminal,
-                          @Value("${app.acquirer.redsys.secret-key}") String secretKey,
-                          @Value("${app.three-ds.notification-url}") String notificationUrl) {
+                          @Value("${app.acquirer.redsys.secret-key}") String secretKey) {
 
         this.externalApiService = externalApiService;
         this.systemLogService = systemLogService;
@@ -81,7 +82,6 @@ public class RedsysAcquirer implements Acquirer {
         this.merchantCode = merchantCode;
         this.terminal = terminal;
         this.signature = new RedsysSignature(secretKey);
-        this.notificationUrl = notificationUrl;
     }
 
     /**
@@ -169,6 +169,30 @@ public class RedsysAcquirer implements Acquirer {
     }
 
     /**
+     * The authorization after the challenge: Redsys's "Segundo trataPeticion" (pagosonline.redsys.es,
+     * "Realizar un pago" and "Preautorizaciones y Confirmaciones", read on 2026-12-22). The same order as the
+     * first one, as the page requires, and the CRes the issuer's page gave the shopper's browser. Both pages'
+     * examples send the card, its expiry and the CVV again; neither says whether each one is required.
+     */
+    @Override
+    public AcquirerAnswer authorizeAfterChallenge(ChallengeCompletion request) {
+        String order = orderNumber(request.paymentId());
+
+        Map<String, Object> parameters = commonParameters(RedsysOperation.PREAUTHORIZATION, order, request.amount(), request.currency());
+        parameters.put("DS_MERCHANT_PAN", request.cardNumber());
+        parameters.put("DS_MERCHANT_EXPIRYDATE", expiryDate(request.expiryMonth(), request.expiryYear()));
+        parameters.put("DS_MERCHANT_CVV2", request.cvc());
+
+        Map<String, String> emv3ds = new LinkedHashMap<>();
+        emv3ds.put("threeDSInfo", "ChallengeResponse");
+        emv3ds.put("protocolVersion", request.messageVersion());
+        emv3ds.put("cres", request.cres());
+        parameters.put("DS_MERCHANT_EMV3DS", emv3ds);
+
+        return call(request.paymentId(), order, RedsysOperation.PREAUTHORIZATION, parameters);
+    }
+
+    /**
      * A confirmation of the preauthorization: the same order and the amount to take. No card and no
      * 3D Secure, because Redsys finds the preauthorization by its order.
      */
@@ -241,9 +265,9 @@ public class RedsysAcquirer implements Acquirer {
 
         Map<String, Object> parameters = commonParameters(RedsysOperation.PREAUTHORIZATION, order, request.amount(), request.currency());
         parameters.put("DS_MERCHANT_PAN", request.cardNumber());
-        parameters.put("DS_MERCHANT_EXPIRYDATE", "%02d%02d".formatted(request.expiryYear() % 100, request.expiryMonth()));
+        parameters.put("DS_MERCHANT_EXPIRYDATE", expiryDate(request.expiryMonth(), request.expiryYear()));
         parameters.put("DS_MERCHANT_CVV2", request.cvc());
-        parameters.put("DS_MERCHANT_EMV3DS", authenticationData(request.browser(), card));
+        parameters.put("DS_MERCHANT_EMV3DS", authenticationData(request, card));
 
         return parameters;
     }
@@ -254,15 +278,16 @@ public class RedsysAcquirer implements Acquirer {
      * <p>threeDSCompInd is N: the gateway doesn't run the 3DS Method, the issuer's hidden page that reads the
      * device. The manual says to send N when it doesn't run or doesn't finish within 10 seconds.
      */
-    private Map<String, String> authenticationData(AuthorizationRequest.Browser browser,
+    private Map<String, String> authenticationData(AuthorizationRequest request,
                                                    CardConfiguration.ThreeDSecure card) {
 
+        AuthorizationRequest.Browser browser = request.browser();
         Map<String, String> emv3ds = new LinkedHashMap<>();
         emv3ds.put("threeDSInfo", "AuthenticationData");
         emv3ds.put("protocolVersion", card.protocolVersion());
         emv3ds.put("threeDSServerTransID", card.threeDSServerTransID());
         emv3ds.put("threeDSCompInd", "N");
-        emv3ds.put("notificationURL", notificationUrl); // where the issuer's page sends the browser after a challenge
+        emv3ds.put("notificationURL", request.notificationUrl()); // where the issuer's page sends the browser after a challenge
         emv3ds.put("browserAcceptHeader", browser.acceptHeader());
         emv3ds.put("browserUserAgent", browser.userAgent());
         emv3ds.put("browserLanguage", browser.language());
@@ -274,6 +299,11 @@ public class RedsysAcquirer implements Acquirer {
         emv3ds.put("browserTZ", Integer.toString(browser.timeZoneOffset()));
 
         return emv3ds;
+    }
+
+    /** YYMM, as Redsys wants it: December 2049 is 4912. */
+    private static String expiryDate(int month, int year) {
+        return "%02d%02d".formatted(year % 100, month);
     }
 
     /** What every operation sends: our shop, what to do, the order and the amount. */
@@ -360,19 +390,32 @@ public class RedsysAcquirer implements Acquirer {
 
     /**
      * The issuer wants the shopper on its page (manual v2.1, 5.2.3). Nothing is held yet. Redsys signed this
-     * answer, so one without the page or the CReq is Rejected, not an unknown outcome.
+     * answer, so one without the page, the CReq or the version is Rejected, not an unknown outcome. The page
+     * must be an http or https URL: the shopper's browser posts to it from our page.
      */
     private AcquirerAnswer readChallenge(UUID paymentId, String order, JsonNode emv3ds) {
         String acsUrl = emv3ds.path("acsURL").asString("");
         String creq = emv3ds.path("CReq").asString("");
+        String protocolVersion = emv3ds.path("protocolVersion").asString("");
 
-        if (acsUrl.isBlank() || creq.isBlank()) {
+        if (!isWebUrl(acsUrl) || creq.isBlank() || protocolVersion.isBlank()) {
             systemLogService.warn(LogReason.ACQUIRER_REJECTED, RedsysAcquirer.class,
-                    "Redsys asked for a challenge without acsURL or CReq: payment={} order={}", paymentId, order);
+                    "Redsys asked for a challenge without a valid acsURL, CReq or protocolVersion: payment={} order={}",
+                    paymentId, order);
             return new AcquirerAnswer.Rejected(INVALID_CHALLENGE);
         }
 
-        return new AcquirerAnswer.ChallengeRequired(acsUrl, creq);
+        return new AcquirerAnswer.ChallengeRequired(acsUrl, creq, protocolVersion);
+    }
+
+    private static boolean isWebUrl(String url) {
+        try {
+            URI uri = new URI(url);
+            return uri.isAbsolute() && uri.getHost() != null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**

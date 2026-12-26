@@ -5,12 +5,14 @@ import com.gateway.acquirer.application.AcquirerAnswer;
 import com.gateway.acquirer.application.AuthorizationRequest;
 import com.gateway.acquirer.application.CancelRequest;
 import com.gateway.acquirer.application.CaptureRequest;
+import com.gateway.acquirer.application.ChallengeCompletion;
 import com.gateway.config.i18n.MessageResolver;
 import com.gateway.config.security.AuthenticatedMerchant;
 import com.gateway.exception.BadRequestException;
 import com.gateway.exception.ConflictException;
+import com.gateway.exception.NotFoundException;
 import com.gateway.exception.UnprocessableContentException;
-import com.gateway.payment.adapter.db.PaymentOrderRepository;
+import com.gateway.payment.adapter.db.PaymentRepository;
 import com.gateway.payment.adapter.web.request.AuthorizeRequest;
 import com.gateway.payment.adapter.web.response.*;
 import com.gateway.payment.domain.*;
@@ -19,36 +21,57 @@ import com.gateway.util.HashUtil;
 import com.gateway.vault.application.CardData;
 import com.gateway.vault.application.CardVaultService;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class PaymentService {
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int CHALLENGE_TOKEN_BYTES = 32;
+    private static final int MAX_RETURN_URL_LENGTH = 2048;
+
     private final MessageResolver messageResolver;
-    private final PaymentOrderRepository paymentOrderRepository;
+    private final PaymentRepository paymentRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final Acquirer acquirer;
     private final CardVaultService cardVaultService;
+    private final String notificationUrl;
+    private final String challengeUrl;
+    private final Duration challengeTtl;
 
     public PaymentService(MessageResolver messageResolver,
-                          PaymentOrderRepository paymentOrderRepository,
+                          PaymentRepository paymentRepository,
                           TransactionTemplate transactionTemplate,
                           Clock clock,
                           Acquirer acquirer,
-                          CardVaultService cardVaultService) {
+                          CardVaultService cardVaultService,
+                          @Value("${app.three-ds.notification-url}") String notificationUrl,
+                          @Value("${app.three-ds.challenge-url}") String challengeUrl,
+                          @Value("${app.three-ds.challenge-ttl}") Duration challengeTtl) {
         this.messageResolver = messageResolver;
-        this.paymentOrderRepository = paymentOrderRepository;
+        this.paymentRepository = paymentRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.acquirer = acquirer;
         this.cardVaultService = cardVaultService;
+        this.notificationUrl = notificationUrl;
+        this.challengeUrl = challengeUrl;
+        this.challengeTtl = challengeTtl;
     }
 
     public PaymentOrderResponse createPaymentOrder(UUID merchantId,
@@ -69,9 +92,9 @@ public class PaymentService {
 
 
             // key is new
-            PaymentOrderModel payment = paymentOrderRepository.savePaymentOrder(merchantId, amount, currency, PaymentOrderStatus.CREATED);
-            paymentOrderRepository.savePaymentEvent(payment.id(), payment.status());
-            paymentOrderRepository.savePaymentOfKey(merchantId, idempotencyKey, payment.id());
+            PaymentOrderModel payment = paymentRepository.savePaymentOrder(merchantId, amount, currency, PaymentOrderStatus.CREATED);
+            paymentRepository.savePaymentEvent(payment.id(), payment.status());
+            paymentRepository.savePaymentOfKey(merchantId, idempotencyKey, payment.id());
             return payment;
         });
 
@@ -79,12 +102,12 @@ public class PaymentService {
             return PaymentOrderResponse.from(newPayment);
         }
 
-        IdempotencyKey usedKey = paymentOrderRepository.findIdempotencyKey(merchantId, idempotencyKey);
+        IdempotencyKey usedKey = paymentRepository.findIdempotencyKey(merchantId, idempotencyKey);
         if(!usedKey.requestHash().equals(requestHash)){
             throw new UnprocessableContentException(messageResolver.getMessage("error.idempotency.key.reused"));
         }
 
-        return PaymentOrderResponse.from(paymentOrderRepository.findPaymentOrder(merchantId, usedKey.paymentId()));
+        return PaymentOrderResponse.from(paymentRepository.findPaymentOrder(merchantId, usedKey.paymentId()));
     }
 
     private void validateCreatePayment(long amount, String currency, String idempotencyKey) {
@@ -112,7 +135,7 @@ public class PaymentService {
                 return null; // key already used: it is a retry
             }
 
-            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+            Optional<PaymentOrderModel> updated = paymentRepository.moveStatus(
                     merchant.id(),
                     paymentId,
                     PaymentOrderStatus.CREATED,
@@ -121,8 +144,8 @@ public class PaymentService {
 
             checkUpdatedPaymentOrFail(merchant, paymentId, updated);
 
-            paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.AUTHORIZING);
-            paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
+            paymentRepository.savePaymentEvent(paymentId, PaymentOrderStatus.AUTHORIZING);
+            paymentRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
 
             return updated.orElse(null);
         });
@@ -140,6 +163,10 @@ public class PaymentService {
 
 
         AuthorizeRequest.Browser browser = request.browser(); // validateAuthorization refused a null one
+
+        // It names this payment's challenge in the URLs, if the issuer asks for one. It must go to the bank now,
+        // inside notificationURL, before anyone knows; it is saved, as its hash, only with a challenge.
+        String challengeToken = newChallengeToken();
 
         AcquirerAnswer answer = acquirer.authorize(new AuthorizationRequest(
                 paymentId,
@@ -160,25 +187,192 @@ public class PaymentService {
                         browser.screenHeight(),
                         browser.screenWidth(),
                         browser.timeZoneOffset()
-                )
+                ),
+                notificationUrl + "/" + challengeToken
         ));
 
 
-        PaymentOrderModel result = switch(answer) {
+        return switch(answer) {
+            case AcquirerAnswer.Approved(String acquirerReference) -> AuthorizeResponse.from(
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.AUTHORIZED, acquirerReference));
+
+            case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ -> AuthorizeResponse.from(
+                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.FAILED, null));
+
+            case AcquirerAnswer.ChallengeRequired challenge -> AuthorizeResponse.withRedirect(
+                    saveChallenge(merchant.id(), paymentId, request, challenge, challengeToken),
+                    challengeUrl + "/" + challengeToken);
+
+            case AcquirerAnswer.NoAnswer _ -> AuthorizeResponse.from(payment);
+        };
+    }
+
+    public PaymentOrderResponse findPayment(UUID merchantId, UUID paymentId) {
+        return PaymentOrderResponse.from(paymentRepository.findPaymentOrder(merchantId, paymentId));
+    }
+
+    /**
+     * The shopper's browser opens the challenge's page on the gateway. While the challenge waits, the page
+     * posts the CReq to the issuer's page; after it has ended, or once it has expired, the browser goes back
+     * to the shop.
+     */
+    public ChallengePage challengePage(String challengeToken) {
+        PaymentChallenge challenge = findChallenge(challengeToken);
+
+        if (expired(challenge)) {
+            expireChallenge(challenge);
+            return new ChallengePage.BackToShop(backToShop(challenge));
+        }
+
+        if (challenge.status() != PaymentOrderStatus.REQUIRED_ACTION) {
+            return new ChallengePage.BackToShop(backToShop(challenge));
+        }
+
+        return new ChallengePage.IssuerPage(challenge.acsUrl(), challenge.creq());
+    }
+
+    /**
+     * The issuer's page sends the shopper's browser back with the challenge's result (the CRes). The gateway
+     * doesn't read it: it sends it to the bank with the card, in the authorization after the challenge, and
+     * saves what the bank answers. Whatever happens, the browser goes back to the shop, which reads the
+     * payment's status with its API key: the browser's word is never the result.
+     *
+     * <p>The same recipe as authorize: move the payment out of REQUIRED_ACTION in one conditional update and
+     * commit, call the bank with no transaction open, then save the answer. Only one return can win the
+     * update, so a CRes posted twice, or two at once, calls the bank once.
+     */
+    public URI completeChallenge(String challengeToken, @Nullable String cres) {
+        PaymentChallenge challenge = findChallenge(challengeToken);
+
+        if (isBlank(cres)) {
+            // Not a result: nothing moves, and the shopper can still come back with the real one
+            throw new BadRequestException(messageResolver.getMessage("error.challenge.result.missing"));
+        }
+
+        if (expired(challenge)) {
+            expireChallenge(challenge);
+            return backToShop(challenge); // too late: the bank isn't called
+        }
+
+        if (challenge.status() != PaymentOrderStatus.REQUIRED_ACTION) {
+            return backToShop(challenge); // already handled: the bank isn't called again
+        }
+
+        // Read before anything moves: a card that is gone ends the challenge as if it had expired
+        Optional<CardData> card = cardVaultService.open(challenge.cardToken());
+        if (card.isEmpty()) {
+            expireChallenge(challenge);
+            return backToShop(challenge);
+        }
+
+        boolean moved = Boolean.TRUE.equals(transactionTemplate.execute(_ -> {
+            Optional<PaymentOrderModel> updated = paymentRepository.moveStatus(
+                    challenge.merchantId(),
+                    challenge.paymentId(),
+                    PaymentOrderStatus.REQUIRED_ACTION,
+                    PaymentOrderStatus.AUTHORIZING
+            );
+            updated.ifPresent(_ -> paymentRepository.savePaymentEvent(challenge.paymentId(), PaymentOrderStatus.AUTHORIZING));
+            return updated.isPresent();
+        }));
+
+        if (!moved) {
+            return backToShop(challenge); // another return won: it calls the bank, this one doesn't
+        }
+
+        CardData cardData = card.get();
+        AcquirerAnswer answer = acquirer.authorizeAfterChallenge(new ChallengeCompletion(
+                challenge.paymentId(),
+                challenge.amount(),
+                challenge.currency(),
+                cardData.number(),
+                cardData.expiryMonth(),
+                cardData.expiryYear(),
+                cardData.cvc(),
+                cres,
+                challenge.messageVersion()
+        ));
+
+        switch (answer) {
             case AcquirerAnswer.Approved(String acquirerReference) ->
-                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.AUTHORIZED, acquirerReference);
+                    endChallenge(challenge, PaymentOrderStatus.AUTHORIZED, acquirerReference);
 
             case AcquirerAnswer.Declined _, AcquirerAnswer.Rejected _ ->
-                    saveResult(merchant.id(), paymentId, PaymentOrderStatus.AUTHORIZING, PaymentOrderStatus.FAILED, null);
+                    endChallenge(challenge, PaymentOrderStatus.FAILED, null);
 
-
+            // A second challenge has no way to reach the shopper, and nothing is held while one is asked: FAILED
             case AcquirerAnswer.ChallengeRequired _ ->
-                    saveChallenge(merchant.id(), paymentId, request);
+                    endChallenge(challenge, PaymentOrderStatus.FAILED, null);
 
-            case AcquirerAnswer.NoAnswer _ -> payment;
-        };
+            // The bank may have approved it: the payment stays AUTHORIZING, as after authorize's NoAnswer
+            case AcquirerAnswer.NoAnswer _ -> endChallenge(challenge, null, null);
+        }
 
-        return AuthorizeResponse.from(result);
+        return backToShop(challenge);
+    }
+
+    private PaymentChallenge findChallenge(String challengeToken) {
+        return paymentRepository.findChallenge(HashUtil.sha256(challengeToken))
+                .orElseThrow(() -> new NotFoundException(messageResolver.getMessage("error.request.resource.notfound")));
+    }
+
+    private boolean expired(PaymentChallenge challenge) {
+        return !clock.instant().isBefore(challenge.expiresAt());
+    }
+
+    /**
+     * The shopper didn't come back in time: FAILED (José, 2026-12-22), and the card is forgotten. Nothing is
+     * held while a challenge waits, so no bank call is needed. A conditional update: if another request
+     * moved the payment first, this changes nothing, and that request forgets the card.
+     */
+    private void expireChallenge(PaymentChallenge challenge) {
+        transactionTemplate.executeWithoutResult(_ -> paymentRepository.moveStatus(
+                        challenge.merchantId(),
+                        challenge.paymentId(),
+                        PaymentOrderStatus.REQUIRED_ACTION,
+                        PaymentOrderStatus.FAILED
+                ).ifPresent(_ -> {
+                    paymentRepository.savePaymentEvent(challenge.paymentId(), PaymentOrderStatus.FAILED);
+                    forgetCard(challenge);
+                })
+        );
+    }
+
+    /**
+     * Saves the bank's answer to the authorization after the challenge, and forgets the card in the same
+     * transaction: the authorization has been sent, so the card and its CVV are never needed again. A null
+     * result (NoAnswer) moves nothing, but still forgets the card: resolving it later needs only the order.
+     */
+    private void endChallenge(PaymentChallenge challenge,
+                              @Nullable PaymentOrderStatus result,
+                              @Nullable String acquirerReference) {
+        transactionTemplate.executeWithoutResult(_ -> {
+            if (result != null) {
+                moveWithEvent(challenge.merchantId(), challenge.paymentId(), PaymentOrderStatus.AUTHORIZING, result, acquirerReference);
+            }
+            forgetCard(challenge);
+        });
+    }
+
+    private void forgetCard(PaymentChallenge challenge) {
+        if (challenge.cardToken() != null) {
+            cardVaultService.delete(challenge.cardToken());
+            paymentRepository.forgetCardToken(challenge.paymentId());
+        }
+    }
+
+    private static URI backToShop(PaymentChallenge challenge) {
+        return UriComponentsBuilder.fromUriString(challenge.returnUrl())
+                .queryParam("paymentId", challenge.paymentId())
+                .build()
+                .toUri();
+    }
+
+    private static String newChallengeToken() {
+        byte[] token = new byte[CHALLENGE_TOKEN_BYTES];
+        SECURE_RANDOM.nextBytes(token);
+
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
     }
 
     public CaptureResponse capturePayment(AuthenticatedMerchant merchant, UUID paymentId, String idempotencyKey) {
@@ -193,7 +387,7 @@ public class PaymentService {
 
             if (idempotencyKeyUsed(merchant.id(), idempotencyKey, requestHash)) return null;
 
-            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+            Optional<PaymentOrderModel> updated = paymentRepository.moveStatus(
                     merchant.id(),
                     paymentId,
                     PaymentOrderStatus.AUTHORIZED,
@@ -202,8 +396,8 @@ public class PaymentService {
 
             checkUpdatedPaymentOrFail(merchant, paymentId, updated);
 
-            paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.CAPTURING);
-            paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
+            paymentRepository.savePaymentEvent(paymentId, PaymentOrderStatus.CAPTURING);
+            paymentRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
 
             return updated.orElse(null);
         });
@@ -249,7 +443,7 @@ public class PaymentService {
                                            UUID paymentId,
                                            Optional<PaymentOrderModel> updated) {
         if(updated.isEmpty()){
-            paymentOrderRepository.findPaymentOrder(merchant.id(), paymentId); // throws a 404 if it doesn't exist
+            paymentRepository.findPaymentOrder(merchant.id(), paymentId); // throws a 404 if it doesn't exist
             throw new ConflictException(messageResolver.getMessage("error.payment.status.invalid"));
         }
     }
@@ -266,7 +460,7 @@ public class PaymentService {
 
             if (idempotencyKeyUsed(merchant.id(), idempotencyKey, requestHash)) return null;
 
-            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+            Optional<PaymentOrderModel> updated = paymentRepository.moveStatus(
                     merchant.id(),
                     paymentId,
                     PaymentOrderStatus.AUTHORIZED,
@@ -275,8 +469,8 @@ public class PaymentService {
 
             checkUpdatedPaymentOrFail(merchant, paymentId, updated);
 
-            paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.VOIDING);
-            paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
+            paymentRepository.savePaymentEvent(paymentId, PaymentOrderStatus.VOIDING);
+            paymentRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
 
             return updated.orElse(null);
         });
@@ -333,7 +527,7 @@ public class PaymentService {
 
             if(idempotencyKeyUsed(merchant.id(), idempotencyKey, requestHash)) return null;
 
-            Optional<PaymentOrderModel> updated = paymentOrderRepository.moveStatus(
+            Optional<PaymentOrderModel> updated = paymentRepository.moveStatus(
                     merchant.id(),
                     paymentId,
                     PaymentOrderStatus.CAPTURED,
@@ -347,9 +541,9 @@ public class PaymentService {
                 throw new BadRequestException(messageResolver.getMessage("error.invalid.refund.amount"));
             }
 
-            paymentOrderRepository.savePaymentEvent(paymentId, PaymentOrderStatus.REFUNDING);
-            paymentOrderRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
-            UUID refundId = paymentOrderRepository.saveRefund(paymentId, amount, RefundStatus.REFUNDING);
+            paymentRepository.savePaymentEvent(paymentId, PaymentOrderStatus.REFUNDING);
+            paymentRepository.savePaymentOfKey(merchant.id(), idempotencyKey, paymentId);
+            UUID refundId = paymentRepository.saveRefund(paymentId, amount, RefundStatus.REFUNDING);
 
             return new StartedRefund(payment, refundId);
         });
@@ -419,10 +613,15 @@ public class PaymentService {
     }
 
     /**
-     * One transaction for the status, its event, the card and the token: a crash can't leave REQUIRED_ACTION
-     * without its card, nor a card that no payment points to. The vault joins this transaction.
+     * One transaction for the status, its event, the card, its token and the challenge: a crash can't leave
+     * REQUIRED_ACTION without its card or its challenge, nor a card that no payment points to. The vault
+     * joins this transaction.
      */
-    private PaymentOrderModel saveChallenge(UUID merchantId, UUID paymentId, AuthorizeRequest request) {
+    private PaymentOrderModel saveChallenge(UUID merchantId,
+                                            UUID paymentId,
+                                            AuthorizeRequest request,
+                                            AcquirerAnswer.ChallengeRequired challenge,
+                                            String challengeToken) {
         return transactionTemplate.execute(_ -> {
 
             PaymentOrderModel updated = moveWithEvent(
@@ -440,9 +639,21 @@ public class PaymentService {
                     request.cvc()
             ));
 
-            if(!paymentOrderRepository.saveCardToken(merchantId, paymentId, cardToken)){
+            if(!paymentRepository.saveCardToken(merchantId, paymentId, cardToken)){
                 throw new IllegalStateException("Payment %s disappeared while saving its card".formatted(paymentId));
             }
+
+            Instant now = clock.instant();
+            paymentRepository.saveChallenge(
+                    paymentId,
+                    HashUtil.sha256(challengeToken),
+                    challenge.acsUrl(),
+                    challenge.creq(),
+                    challenge.messageVersion(),
+                    request.returnUrl(),
+                    now,
+                    now.plus(challengeTtl)
+            );
 
             return updated;
         });
@@ -457,7 +668,7 @@ public class PaymentService {
         return transactionTemplate.execute(_ -> {
             PaymentOrderModel updated = moveWithEvent(merchantId, paymentId, PaymentOrderStatus.REFUNDING, paymentResult, null);
 
-            if(!paymentOrderRepository.moveRefundStatus(refundId, RefundStatus.REFUNDING, refundResult)){
+            if(!paymentRepository.moveRefundStatus(refundId, RefundStatus.REFUNDING, refundResult)){
                 throw new IllegalStateException("Refund %s is no longer %s".formatted(refundId, RefundStatus.REFUNDING));
             }
 
@@ -465,14 +676,13 @@ public class PaymentService {
         });
     }
 
-    /** Moves the payment out of the status it waited in and adds its event. Call it inside a transaction. */
     private PaymentOrderModel moveWithEvent(UUID merchantId,
                                             UUID paymentId,
                                             PaymentOrderStatus waiting,
                                             PaymentOrderStatus result,
                                             @Nullable String acquirerReference) {
 
-        PaymentOrderModel updated = paymentOrderRepository.moveStatus(
+        PaymentOrderModel updated = paymentRepository.moveStatus(
                 merchantId,
                 paymentId,
                 waiting,
@@ -480,7 +690,7 @@ public class PaymentService {
                 acquirerReference
         ).orElseThrow(() -> new IllegalStateException("Payment %s is no longer %s".formatted(paymentId, waiting)));
 
-        paymentOrderRepository.savePaymentEvent(paymentId, result);
+        paymentRepository.savePaymentEvent(paymentId, result);
 
         return updated;
     }
@@ -495,12 +705,12 @@ public class PaymentService {
                                              String requestHash,
                                              PaymentOrderStatus status) {
 
-        IdempotencyKey usedKey = paymentOrderRepository.findIdempotencyKey(merchantId, idempotencyKey);
+        IdempotencyKey usedKey = paymentRepository.findIdempotencyKey(merchantId, idempotencyKey);
         if(!usedKey.requestHash().equals(requestHash)){
             throw new UnprocessableContentException(messageResolver.getMessage("error.idempotency.key.reused"));
         }
 
-        PaymentOrderModel currentPayment = paymentOrderRepository.findPaymentOrder(merchantId, usedKey.paymentId());
+        PaymentOrderModel currentPayment = paymentRepository.findPaymentOrder(merchantId, usedKey.paymentId());
         if(currentPayment.status() == status){
             throw new ConflictException(messageResolver.getMessage(stillWaitingMessage(status)));
         }
@@ -521,7 +731,7 @@ public class PaymentService {
     }
 
     private boolean idempotencyKeyUsed(UUID merchant, String idempotencyKey, String requestHash) {
-        int count = paymentOrderRepository.saveIdempotencyKey(merchant, idempotencyKey, requestHash);
+        int count = paymentRepository.saveIdempotencyKey(merchant, idempotencyKey, requestHash);
 
         return count == 0; // If no rows key is already used
     }
@@ -549,6 +759,10 @@ public class PaymentService {
             throw new BadRequestException(messageResolver.getMessage("error.invalid.browser"));
         }
 
+        if(!isWebUrl(request.returnUrl())){
+            throw new BadRequestException(messageResolver.getMessage("error.invalid.return.url"));
+        }
+
         if(!IdempotencyKey.validKey(idempotencyKey)){
             throw new BadRequestException(messageResolver.getMessage("error.idempotency.key.invalid"));
         }
@@ -556,6 +770,20 @@ public class PaymentService {
 
     private static boolean isBlank(@Nullable String text) {
         return text == null || text.isBlank();
+    }
+
+    /** An absolute http or https URL with a host, at most 2048 characters: where a browser can be sent. */
+    private static boolean isWebUrl(@Nullable String url) {
+        if (url == null || url.length() > MAX_RETURN_URL_LENGTH) {
+            return false;
+        }
+        try {
+            URI uri = new URI(url);
+            return uri.getHost() != null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
 

@@ -10,6 +10,13 @@ public interface Acquirer {
     AcquirerAnswer authorize(AuthorizationRequest request);
 
     /**
+     * The authorization after the shopper passed (or failed) a 3D Secure challenge that {@link #authorize}
+     * asked for. It holds the money like {@link #authorize}, with the same rules: never inside a database
+     * transaction, and a timeout is {@link AcquirerAnswer.NoAnswer}.
+     */
+    AcquirerAnswer authorizeAfterChallenge(ChallengeCompletion request);
+
+    /**
      * Asks the bank to take the amount that {@link #authorize} held. The same rules: never inside a
      * database transaction, and a timeout is {@link AcquirerAnswer.NoAnswer}, because the money may have
      * been taken. {@link AcquirerAnswer.Approved} means it was taken.
