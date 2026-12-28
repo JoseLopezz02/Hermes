@@ -1,0 +1,23 @@
+.problem {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 28px 24px;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.title {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.endpoint {
+  overflow-wrap: anywhere;
+  font-size: var(--text-12);
+  color: var(--ink-3);
+}
+
+.problem button {
+  margin-top: 10px;
+}

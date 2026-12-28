@@ -1,0 +1,1068 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-28 08:33+0100\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: es\n"
+
+#: src/layout/Sidebar.tsx:45
+msgid "(not implemented yet)"
+msgstr "(todavía no disponible)"
+
+#: src/pages/FilterBar.tsx:78
+msgid "{count, plural, one {# status} other {# statuses}}"
+msgstr "{count, plural, one {# estado} other {# estados}}"
+
+#: src/pages/LoginPage.tsx:87
+msgid "{minutes, plural, one {Too many attempts. Try again in a minute.} other {Too many attempts. Try again in # minutes.}}"
+msgstr "{minutes, plural, one {Demasiados intentos. Inténtelo de nuevo en un minuto.} other {Demasiados intentos. Inténtelo de nuevo en # minutos.}}"
+
+#: src/pages/PaymentPage.tsx:144
+msgid "{money} captured."
+msgstr "{money} capturados."
+
+#: src/pages/PaymentPage.tsx:150
+msgid "{money} refunded."
+msgstr "{money} reembolsados."
+
+#: src/charts/PaymentsPerHourChart.tsx:109
+msgid "{start} to {end}"
+msgstr "De {start} a {end}"
+
+#: src/pages/HomePage.tsx:173
+msgid "<0>{captured}</0> captured"
+msgstr "<0>{captured}</0> capturados"
+
+#: src/pages/HomePage.tsx:91
+msgid "<0>{count}</0> {count, plural, one {authorized payment is waiting for you to capture it.} other {authorized payments are waiting for you to capture them.}}"
+msgstr "<0>{count}</0> {count, plural, one {pago autorizado está pendiente de que usted lo capture.} other {pagos autorizados están pendientes de que usted los capture.}}"
+
+#: src/pages/HomePage.tsx:105
+msgid "<0>{count}</0> {count, plural, one {line of the bank’s settlement file doesn’t match your payments.} other {lines of the bank’s settlement file don’t match your payments.}}"
+msgstr "<0>{count}</0> {count, plural, one {línea del fichero de liquidación del banco no coincide con sus pagos.} other {líneas del fichero de liquidación del banco no coinciden con sus pagos.}}"
+
+#: src/pages/HomePage.tsx:120
+msgid "<0>{count}</0> {count, plural, one {webhook didn’t reach your shop after every retry.} other {webhooks didn’t reach your shop after every retry.}}"
+msgstr "<0>{count}</0> {count, plural, one {webhook no ha llegado a su tienda después de todos los reintentos.} other {webhooks no han llegado a su tienda después de todos los reintentos.}}"
+
+#: src/pages/HomePage.tsx:167
+msgid "<0>{payments}</0> {payments, plural, one {payment} other {payments}}"
+msgstr "<0>{payments}</0> {payments, plural, one {pago} other {pagos}}"
+
+#: src/pages/HomePage.tsx:180
+msgid "<0>{rate}</0> approved"
+msgstr "<0>{rate}</0> de aprobación"
+
+#: src/pages/ChoosePasswordPage.tsx:78
+msgid "A link works once and for a limited time. Ask your Hermes contact for a new one. If you already chose your password, <0>sign in</0>."
+msgstr "Cada enlace funciona una sola vez y durante un tiempo limitado. Pida uno nuevo a su contacto en Hermes. Si ya eligió su contraseña, <0>inicie sesión</0>."
+
+#: src/pages/FilterBar.tsx:192
+#: src/pages/PaymentPage.tsx:175
+#: src/pages/Timeline.tsx:16
+#: src/pages/Timeline.tsx:24
+msgid "Acquirer"
+msgstr "Adquirente"
+
+#: src/pages/PaymentsPage.tsx:50
+msgid "All"
+msgstr "Todos"
+
+#: src/pages/FilterBar.tsx:236
+#: src/pages/PaymentPage.tsx:173
+#: src/pages/PaymentsTable.tsx:21
+msgid "Amount"
+msgstr "Importe"
+
+#: src/pages/ActionDialog.tsx:65
+msgid "Amount in {currency}"
+msgstr "Importe en {currency}"
+
+#: src/pages/Timeline.tsx:14
+msgid "API"
+msgstr "API"
+
+#: src/layout/navigation.ts:30
+msgid "API keys"
+msgstr "Claves de API"
+
+#: src/pages/Timeline.tsx:22
+msgid "API request"
+msgstr "Petición a la API"
+
+#: src/pages/FilterBar.tsx:284
+msgid "Apply"
+msgstr "Aplicar"
+
+#: src/pages/HomePage.tsx:44
+msgid "Approval rate by acquirer, last {APPROVAL_DAYS} days"
+msgstr "Tasa de aprobación por adquirente, últimos {APPROVAL_DAYS} días"
+
+#: src/lib/status.ts:162
+msgid "Asked the bank to give the money back"
+msgstr "Se pidió al banco que devolviera el dinero"
+
+#: src/lib/status.ts:158
+msgid "Asked the bank to release the money"
+msgstr "Se pidió al banco que liberara el dinero"
+
+#: src/lib/status.ts:154
+msgid "Asked the bank to take the money"
+msgstr "Se pidió al banco que cobrara el dinero"
+
+#: src/lib/status.ts:148
+msgid "Asked the shopper’s bank to approve the payment"
+msgstr "Se pidió al banco del comprador que aprobara el pago"
+
+#: src/lib/status.ts:79
+msgid "Asking the bank to give the money back."
+msgstr "Se está pidiendo al banco que devuelva el dinero."
+
+#: src/lib/status.ts:65
+msgid "Asking the bank to release the money."
+msgstr "Se está pidiendo al banco que libere el dinero."
+
+#: src/lib/status.ts:51
+msgid "Asking the bank to take the money."
+msgstr "Se está pidiendo al banco que cobre el dinero."
+
+#: src/pages/ActionDialog.tsx:96
+msgid "Asking the bank…"
+msgstr "Consultando al banco…"
+
+#: src/lib/status.ts:30
+msgid "Asking the shopper’s bank to approve the payment."
+msgstr "Se está pidiendo al banco del comprador que apruebe el pago."
+
+#: src/pages/ChoosePasswordPage.tsx:63
+msgid "At least 15 characters. A few words that have nothing to do with each other work well."
+msgstr "Al menos 15 caracteres. Unas cuantas palabras sin relación entre sí funcionan bien."
+
+#: src/pages/PaymentPage.tsx:176
+msgid "Authorization code"
+msgstr "Código de autorización"
+
+#: src/lib/status.ts:40
+msgid "Authorized"
+msgstr "Autorizado"
+
+#: src/lib/status.ts:26
+msgid "Authorizing"
+msgstr "Autorizando"
+
+#: src/layout/navigation.ts:21
+msgid "Balance"
+msgstr "Saldo"
+
+#: src/pages/PaymentRoute.tsx:15
+msgid "Bank"
+msgstr "Banco"
+
+#: src/pages/PaymentPage.tsx:32
+msgid "Breadcrumb"
+msgstr "Ruta de navegación"
+
+#: src/layout/navigation.ts:39
+msgid "Business"
+msgstr "Negocio"
+
+#: src/lib/status.ts:89
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: src/pages/PaymentPage.tsx:56
+msgid "Capture"
+msgstr "Capturar"
+
+#: src/pages/ActionDialog.tsx:111
+msgid "Capture {money}"
+msgstr "Capturar {money}"
+
+#: src/pages/ActionDialog.tsx:109
+msgid "Capture {money}?"
+msgstr "¿Capturar {money}?"
+
+#: src/lib/status.ts:54
+msgid "Captured"
+msgstr "Capturado"
+
+#: src/lib/status.ts:47
+msgid "Capturing"
+msgstr "Capturando"
+
+#: src/pages/PaymentPage.tsx:182
+#: src/pages/PaymentsTable.tsx:30
+msgid "Card"
+msgstr "Tarjeta"
+
+#: src/pages/NotFoundPage.tsx:12
+msgid "Check the address, or go to your <0>payments</0>."
+msgstr "Compruebe la dirección o vaya a sus <0>pagos</0>."
+
+#: src/pages/FilterBar.tsx:241
+msgid "Choose a currency first, so that an amount means something."
+msgstr "Elija primero una moneda, para que el importe tenga sentido."
+
+#: src/pages/ChoosePasswordPage.tsx:19
+#: src/pages/ChoosePasswordPage.tsx:50
+msgid "Choose your password"
+msgstr "Elija su contraseña"
+
+#: src/pages/FilterBar.tsx:50
+msgid "Clear filters"
+msgstr "Quitar los filtros"
+
+#: src/layout/Shell.tsx:32
+#: src/layout/Topbar.tsx:17
+msgid "Close the menu"
+msgstr "Cerrar el menú"
+
+#: src/components/CopyButton.tsx:20
+#: src/components/CopyButton.tsx:21
+msgid "Copied"
+msgstr "Copiado"
+
+#: src/pages/Timeline.tsx:110
+msgid "Copy the Idempotency-Key"
+msgstr "Copiar la Idempotency-Key"
+
+#: src/pages/PaymentPage.tsx:36
+#: src/pages/PaymentPage.tsx:169
+#: src/pages/PaymentsTable.tsx:63
+msgid "Copy the payment ID"
+msgstr "Copiar el ID del pago"
+
+#: src/pages/PaymentPage.tsx:194
+msgid "Country"
+msgstr "País"
+
+#: src/lib/status.ts:19
+#: src/pages/PaymentPage.tsx:177
+#: src/pages/PaymentsTable.tsx:27
+msgid "Created"
+msgstr "Creado"
+
+#: src/pages/PaymentPage.tsx:80
+msgid "Created {created}"
+msgstr "Creado el {created}"
+
+#: src/pages/PaymentPage.tsx:226
+msgid "Credit"
+msgstr "Crédito"
+
+#: src/pages/FilterBar.tsx:171
+msgid "Currency"
+msgstr "Moneda"
+
+#: src/pages/PaymentPage.tsx:191
+#: src/pages/PaymentsTable.tsx:33
+msgid "Customer"
+msgstr "Cliente"
+
+#: src/pages/FilterBar.tsx:121
+msgid "Date"
+msgstr "Fecha"
+
+#: src/charts/ApprovalRateChart.tsx:87
+msgid "Day"
+msgstr "Día"
+
+#: src/pages/PaymentPage.tsx:227
+msgid "Debit"
+msgstr "Débito"
+
+#: src/pages/PaymentPage.tsx:261
+msgid "Delivered"
+msgstr "Entregado"
+
+#: src/pages/PaymentPage.tsx:164
+msgid "Details"
+msgstr "Detalles"
+
+#: src/pages/PaymentPage.tsx:162
+msgid "Details of the payment"
+msgstr "Detalles del pago"
+
+#: src/layout/navigation.ts:27
+msgid "Developers"
+msgstr "Desarrolladores"
+
+#: src/lib/status.ts:117
+msgid "Didn’t go through"
+msgstr "No completados"
+
+#: src/pages/LoginPage.tsx:58
+#: src/pages/PaymentPage.tsx:193
+msgid "Email"
+msgstr "Correo electrónico"
+
+#: src/lib/status.ts:118
+msgid "Ended"
+msgstr "Cerrados"
+
+#: src/layout/navigation.ts:22
+msgid "Every movement of your money, line by line."
+msgstr "Todos los movimientos de su dinero, línea a línea."
+
+#: src/pages/WelcomeLayout.tsx:13
+msgid "Every payment, and who has it right now."
+msgstr "Cada pago, y quién lo tiene en este momento."
+
+#: src/layout/navigation.ts:32
+msgid "Every request your shop made, and its answer."
+msgstr "Todas las peticiones que ha hecho su tienda, con su respuesta."
+
+#: src/pages/PaymentPage.tsx:185
+msgid "Expiry"
+msgstr "Caducidad"
+
+#: src/lib/status.ts:96
+#: src/pages/PaymentPage.tsx:262
+msgid "Failed"
+msgstr "Fallido"
+
+#: src/pages/ChoosePasswordPage.tsx:51
+msgid "For {email}, at {merchantName}."
+msgstr "Para {email}, de {merchantName}."
+
+#: src/pages/FilterBar.tsx:145
+msgid "From"
+msgstr "Desde"
+
+#: src/pages/FilterBar.tsx:270
+msgid "From ({currency})"
+msgstr "Desde ({currency})"
+
+#: src/pages/FilterBar.tsx:163
+msgid "From {first}"
+msgstr "Desde el {first}"
+
+#: src/pages/FilterBar.tsx:225
+msgid "From {lowest}"
+msgstr "Desde {lowest}"
+
+#: src/pages/PaymentPage.tsx:187
+msgid "Funding"
+msgstr "Tipo"
+
+#: src/pages/Timeline.tsx:23
+msgid "Gateway"
+msgstr "Pasarela"
+
+#: src/pages/ActionDialog.tsx:93
+msgid "Go back"
+msgstr "Volver"
+
+#: src/pages/PaymentRoute.tsx:14
+msgid "Hermes"
+msgstr "Hermes"
+
+#: src/components/RequestProblem.tsx:42
+msgid "Hermes answered with an error."
+msgstr "Hermes ha respondido con un error."
+
+#: src/session/RequireSession.tsx:19
+msgid "Hermes couldn’t be loaded."
+msgstr "No se ha podido cargar Hermes."
+
+#: src/pages/LoginPage.tsx:75
+msgid "Hermes creates your account and emails you a link to choose your password. If you lost the link or forgot the password, ask your Hermes contact for a new link."
+msgstr "Hermes crea su cuenta y le envía por correo un enlace para elegir la contraseña. Si ha perdido el enlace o ha olvidado la contraseña, pida un enlace nuevo a su contacto en Hermes."
+
+#: src/layout/Topbar.tsx:112
+msgid "Hermes didn’t answer, so you are still signed in. Try again."
+msgstr "Hermes no ha respondido, así que su sesión sigue abierta. Inténtelo de nuevo."
+
+#: src/pages/ActionDialog.tsx:131
+msgid "Hermes didn’t confirm it. You can press the button again: it will never happen twice."
+msgstr "Hermes no lo ha confirmado. Puede pulsar el botón otra vez: nunca se hará dos veces."
+
+#: src/pages/LoginPage.tsx:94
+msgid "Hermes isn’t answering, so you can’t sign in right now. Try again in a moment."
+msgstr "Hermes no responde, así que ahora no puede iniciar sesión. Inténtelo de nuevo en un momento."
+
+#: src/components/RequestProblem.tsx:40
+msgid "Hermes isn’t answering. Check your connection."
+msgstr "Hermes no responde. Compruebe su conexión."
+
+#: src/pages/ActionDialog.tsx:136
+msgid "Hermes refused it. Reload the page to see the payment as it is now."
+msgstr "Hermes lo ha rechazado. Recargue la página para ver el pago como está ahora."
+
+#: src/pages/Timeline.tsx:55
+msgid "Hermes saved no technical steps for this payment."
+msgstr "Hermes no ha guardado pasos técnicos de este pago."
+
+#: src/pages/Timeline.tsx:58
+msgid "Hermes sent no history for this payment."
+msgstr "Hermes no ha enviado el historial de este pago."
+
+#: src/components/PasswordField.tsx:36
+msgid "Hide the password"
+msgstr "Ocultar la contraseña"
+
+#: src/layout/navigation.ts:11
+#: src/pages/HomePage.tsx:28
+#: src/pages/HomePage.tsx:29
+msgid "Home"
+msgstr "Inicio"
+
+#: src/charts/PaymentsPerHourChart.tsx:85
+msgid "Hour"
+msgstr "Hora"
+
+#: src/lib/status.ts:115
+msgid "In progress"
+msgstr "En curso"
+
+#: src/pages/PaymentPage.tsx:186
+msgid "Issuing country"
+msgstr "País emisor"
+
+#: src/components/ErrorBoundary.tsx:17
+msgid "It is a problem in the panel. Your payments are not affected."
+msgstr "Es un problema del panel. Sus pagos no se ven afectados."
+
+#: src/components/LanguageSwitch.tsx:8
+msgid "Language"
+msgstr "Idioma"
+
+#: src/pages/FilterBar.tsx:109
+msgid "Last 30 days"
+msgstr "Últimos 30 días"
+
+#: src/pages/FilterBar.tsx:108
+msgid "Last 7 days"
+msgstr "Últimos 7 días"
+
+#: src/layout/navigation.ts:22
+msgid "Ledger"
+msgstr "Libro mayor"
+
+#: src/pages/PaymentsPage.tsx:70
+msgid "Loading payments…"
+msgstr "Cargando los pagos…"
+
+#: src/charts/ChartCard.tsx:36
+msgid "Loading the chart…"
+msgstr "Cargando el gráfico…"
+
+#: src/pages/HomePage.tsx:67
+msgid "Loading the list…"
+msgstr "Cargando la lista…"
+
+#: src/pages/PaymentPage.tsx:49
+msgid "Loading the payment…"
+msgstr "Cargando el pago…"
+
+#: src/pages/PaymentsPage.tsx:115
+msgid "Loading…"
+msgstr "Cargando…"
+
+#: src/layout/Sidebar.tsx:23
+msgid "Main"
+msgstr "Principal"
+
+#: src/pages/PaymentPage.tsx:172
+msgid "Merchant reference"
+msgstr "Referencia del comercio"
+
+#: src/layout/navigation.ts:18
+msgid "Money"
+msgstr "Dinero"
+
+#: src/pages/PaymentsPage.tsx:110
+msgid "More payments couldn’t be loaded."
+msgstr "No se han podido cargar más pagos."
+
+#: src/pages/HomePage.tsx:61
+msgid "Needs attention"
+msgstr "Requiere atención"
+
+#: src/lib/status.ts:114
+msgid "Needs you"
+msgstr "Pendientes de usted"
+
+#: src/pages/ChoosePasswordPage.tsx:61
+msgid "New password"
+msgstr "Contraseña nueva"
+
+#: src/pages/PaymentsPage.tsx:81
+msgid "Newest first. Times are in {zone} time."
+msgstr "Los más recientes primero. Las horas son de {zone}."
+
+#: src/charts/ApprovalRateChart.tsx:37
+msgid "No answers from the bank in these days."
+msgstr "No hay respuestas del banco en estos días."
+
+#: src/pages/PaymentsPage.tsx:127
+msgid "No payments match these filters."
+msgstr "Ningún pago coincide con estos filtros."
+
+#: src/charts/PaymentsPerHourChart.tsx:36
+msgid "No payments today yet."
+msgstr "Todavía no hay pagos hoy."
+
+#: src/pages/PaymentsPage.tsx:127
+msgid "No payments yet."
+msgstr "Todavía no hay pagos."
+
+#: src/pages/PaymentPage.tsx:200
+msgid "No refunds."
+msgstr "No hay reembolsos."
+
+#: src/pages/PaymentPage.tsx:212
+msgid "No webhook events."
+msgstr "No hay eventos de webhook."
+
+#: src/pages/NotImplementedPage.tsx:12
+msgid "Not implemented yet"
+msgstr "Todavía no disponible"
+
+#: src/pages/HomePage.tsx:71
+msgid "Nothing needs you right now."
+msgstr "Nada requiere su atención ahora mismo."
+
+#: src/pages/PaymentPage.tsx:184
+msgid "Number"
+msgstr "Número"
+
+#: src/pages/HomePage.tsx:142
+msgid "Oldest:"
+msgstr "Más antiguo:"
+
+#: src/layout/Topbar.tsx:17
+msgid "Open the menu"
+msgstr "Abrir el menú"
+
+#: src/pages/NotFoundPage.tsx:9
+msgid "Page not found"
+msgstr "Página no encontrada"
+
+#: src/pages/LoginPage.tsx:70
+msgid "Password"
+msgstr "Contraseña"
+
+#: src/pages/LoginPage.tsx:44
+msgid "Password saved. Sign in with it."
+msgstr "Contraseña guardada. Inicie sesión con ella."
+
+#: src/pages/PaymentPage.tsx:31
+msgid "Payment"
+msgstr "Pago"
+
+#: src/pages/PaymentPage.tsx:166
+#: src/pages/PaymentsTable.tsx:36
+msgid "Payment ID"
+msgstr "ID del pago"
+
+#: src/pages/PaymentPage.tsx:112
+msgid "Payment route"
+msgstr "Recorrido del pago"
+
+#: src/pages/PaymentPage.tsx:147
+msgid "Payment voided."
+msgstr "Pago anulado."
+
+#: src/charts/PaymentsPerHourChart.tsx:41
+msgid "payments"
+msgstr "pagos"
+
+#: src/layout/navigation.ts:12
+#: src/pages/PaymentPage.tsx:33
+#: src/pages/PaymentsPage.tsx:34
+#: src/pages/PaymentsPage.tsx:36
+msgid "Payments"
+msgstr "Pagos"
+
+#: src/pages/PaymentsPage.tsx:43
+msgid "Payments by situation"
+msgstr "Pagos por situación"
+
+#: src/charts/PaymentsPerHourChart.tsx:32
+msgid "Payments created in each hour of today, by how they are now. Use the arrow keys to read each hour."
+msgstr "Pagos creados en cada hora de hoy, según cómo están ahora. Use las flechas del teclado para leer cada hora."
+
+#: src/pages/HomePage.tsx:37
+msgid "Payments per hour, today"
+msgstr "Pagos por hora, hoy"
+
+#: src/pages/PaymentsTable.tsx:17
+msgid "Payments, newest first"
+msgstr "Pagos, los más recientes primero"
+
+#: src/pages/PaymentPage.tsx:260
+msgid "Pending"
+msgstr "Pendiente"
+
+#: src/pages/PaymentPage.tsx:228
+msgid "Prepaid"
+msgstr "Prepago"
+
+#: src/pages/PaymentPage.tsx:86
+#: src/pages/PaymentsPage.tsx:39
+msgid "Refresh"
+msgstr "Actualizar"
+
+#: src/pages/ActionDialog.tsx:123
+#: src/pages/PaymentPage.tsx:58
+msgid "Refund"
+msgstr "Reembolsar"
+
+#: src/pages/ActionDialog.tsx:123
+msgid "Refund {money}"
+msgstr "Reembolsar {money}"
+
+#: src/pages/ActionDialog.tsx:121
+msgid "Refund this payment"
+msgstr "Reembolsar este pago"
+
+#: src/lib/status.ts:82
+#: src/pages/PaymentPage.tsx:243
+msgid "Refunded"
+msgstr "Reembolsado"
+
+#: src/lib/status.ts:75
+#: src/pages/PaymentPage.tsx:242
+msgid "Refunding"
+msgstr "Reembolsando"
+
+#: src/pages/PaymentPage.tsx:198
+msgid "Refunds"
+msgstr "Reembolsos"
+
+#: src/pages/PaymentPage.tsx:244
+msgid "Refused"
+msgstr "Rechazado"
+
+#: src/components/ErrorBoundary.tsx:19
+msgid "Reload the page"
+msgstr "Recargar la página"
+
+#: src/pages/FilterBar.tsx:44
+msgid "Remove the search"
+msgstr "Quitar la búsqueda"
+
+#: src/layout/navigation.ts:32
+msgid "Request log"
+msgstr "Registro de peticiones"
+
+#: src/pages/ChoosePasswordPage.tsx:67
+msgid "Save password"
+msgstr "Guardar contraseña"
+
+#: src/pages/ChoosePasswordPage.tsx:67
+msgid "Saving…"
+msgstr "Guardando…"
+
+#: src/pages/Timeline.tsx:18
+msgid "Scheduled job"
+msgstr "Tarea programada"
+
+#: src/layout/Topbar.tsx:66
+msgid "Search by payment ID, Idempotency-Key, last 4 digits or email"
+msgstr "Busque por ID del pago, Idempotency-Key, últimos 4 dígitos o correo"
+
+#: src/layout/Topbar.tsx:65
+msgid "Search payments"
+msgstr "Buscar pagos"
+
+#: src/layout/navigation.ts:36
+msgid "Settings"
+msgstr "Ajustes"
+
+#: src/layout/navigation.ts:23
+msgid "Settlements"
+msgstr "Liquidaciones"
+
+#: src/pages/PaymentRoute.tsx:13
+#: src/pages/Timeline.tsx:17
+msgid "Shopper"
+msgstr "Comprador"
+
+#: src/pages/PaymentsPage.tsx:129
+msgid "Show all payments"
+msgstr "Ver todos los pagos"
+
+#: src/charts/ChartCard.tsx:28
+msgid "Show chart"
+msgstr "Ver el gráfico"
+
+#: src/pages/PaymentsPage.tsx:115
+msgid "Show more payments"
+msgstr "Ver más pagos"
+
+#: src/charts/ChartCard.tsx:28
+msgid "Show table"
+msgstr "Ver la tabla"
+
+#: src/pages/Timeline.tsx:50
+msgid "Show the gateway’s insides"
+msgstr "Ver el interior de la pasarela"
+
+#: src/components/PasswordField.tsx:35
+#: src/components/PasswordField.tsx:36
+msgid "Show the password"
+msgstr "Mostrar la contraseña"
+
+#: src/layout/Topbar.tsx:82
+#: src/pages/LoginPage.tsx:39
+#: src/pages/LoginPage.tsx:41
+#: src/pages/LoginPage.tsx:72
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+#: src/layout/Topbar.tsx:110
+msgid "Sign out"
+msgstr "Cerrar sesión"
+
+#: src/pages/LoginPage.tsx:72
+msgid "Signing in…"
+msgstr "Iniciando sesión…"
+
+#: src/layout/Shell.tsx:25
+msgid "Skip to the content"
+msgstr "Saltar al contenido"
+
+#: src/pages/FilterBar.tsx:83
+#: src/pages/FilterBar.tsx:87
+#: src/pages/PaymentPage.tsx:174
+#: src/pages/PaymentsTable.tsx:24
+msgid "Status"
+msgstr "Estado"
+
+#: src/lib/status.ts:116
+msgid "Succeeded"
+msgstr "Completados"
+
+#: src/layout/navigation.ts:40
+msgid "Team"
+msgstr "Equipo"
+
+#: src/layout/Topbar.tsx:107
+msgid "Team settings"
+msgstr "Ajustes del equipo"
+
+#: src/layout/Sidebar.tsx:19
+msgid "Test mode"
+msgstr "Pruebas"
+
+#: src/lib/password.ts:11
+msgid "That password is too long. Use a shorter one."
+msgstr "Esa contraseña es demasiado larga. Use una más corta."
+
+#: src/pages/HomePage.tsx:45
+msgid "The approval rate couldn’t be loaded."
+msgstr "No se ha podido cargar la tasa de aprobación."
+
+#: src/lib/status.ts:152
+msgid "The bank approved and holds the money"
+msgstr "El banco aprobó el pago y retiene el dinero"
+
+#: src/lib/status.ts:164
+msgid "The bank gave the money back"
+msgstr "El banco devolvió el dinero"
+
+#: src/lib/status.ts:86
+msgid "The bank gave the money back to the shopper."
+msgstr "El banco ha devuelto el dinero al comprador."
+
+#: src/pages/ActionDialog.tsx:122
+msgid "The bank gives the money back to the shopper’s card."
+msgstr "El banco devuelve el dinero a la tarjeta del comprador."
+
+#: src/pages/PaymentPage.tsx:141
+msgid "The bank hasn’t confirmed it yet. Refresh in a moment."
+msgstr "El banco todavía no lo ha confirmado. Actualice en un momento."
+
+#: src/lib/status.ts:44
+msgid "The bank is holding the money. Capture it to get paid, or void it to release it."
+msgstr "El banco retiene el dinero. Capture el pago para cobrarlo o anúlelo para liberar el dinero."
+
+#: src/lib/status.ts:169
+msgid "The bank refused the capture"
+msgstr "El banco rechazó la captura"
+
+#: src/pages/PaymentPage.tsx:144
+msgid "The bank refused the capture."
+msgstr "El banco ha rechazado la captura."
+
+#: src/lib/status.ts:170
+msgid "The bank refused the payment"
+msgstr "El banco rechazó el pago"
+
+#: src/lib/status.ts:156
+msgid "The bank refused the refund"
+msgstr "El banco rechazó el reembolso"
+
+#: src/pages/PaymentPage.tsx:150
+msgid "The bank refused the refund. You can try again."
+msgstr "El banco ha rechazado el reembolso. Puede intentarlo de nuevo."
+
+#: src/lib/status.ts:152
+msgid "The bank refused to release the money"
+msgstr "El banco se negó a liberar el dinero"
+
+#: src/pages/PaymentPage.tsx:148
+msgid "The bank refused to release the money. It is still holding it."
+msgstr "El banco se ha negado a liberar el dinero. Todavía lo retiene."
+
+#: src/lib/status.ts:160
+msgid "The bank released the money"
+msgstr "El banco liberó el dinero"
+
+#: src/lib/status.ts:72
+msgid "The bank released the money. The shopper wasn’t charged."
+msgstr "El banco ha liberado el dinero. No se ha cobrado nada al comprador."
+
+#: src/pages/ActionDialog.tsx:116
+msgid "The bank releases the money and the shopper isn’t charged. A voided payment can’t be captured later."
+msgstr "El banco libera el dinero y no se cobra nada al comprador. Un pago anulado no se puede capturar después."
+
+#: src/pages/ActionDialog.tsx:110
+msgid "The bank takes the money it is holding on the shopper’s card. To give it back later, you refund the payment."
+msgstr "El banco cobra el dinero que retiene en la tarjeta del comprador. Para devolverlo después, tendrá que reembolsar el pago."
+
+#: src/lib/status.ts:156
+msgid "The bank took the money"
+msgstr "El banco cobró el dinero"
+
+#: src/lib/status.ts:58
+msgid "The bank took the money from the shopper’s card."
+msgstr "El banco ha cobrado el dinero de la tarjeta del comprador."
+
+#: src/lib/status.ts:150
+msgid "The bank wants the shopper to confirm (3D Secure)"
+msgstr "El banco pide que el comprador confirme el pago (3D Secure)"
+
+#: src/pages/LoginPage.tsx:84
+msgid "The email or the password is wrong."
+msgstr "El correo electrónico o la contraseña no son correctos."
+
+#: src/pages/FilterBar.tsx:260
+msgid "The first amount is higher than the second."
+msgstr "El primer importe es mayor que el segundo."
+
+#: src/layout/navigation.ts:30
+msgid "The keys your shop uses to call Hermes."
+msgstr "Las claves que usa su tienda para llamar a Hermes."
+
+#: src/pages/HomePage.tsx:65
+msgid "The list couldn’t be loaded."
+msgstr "No se ha podido cargar la lista."
+
+#: src/layout/navigation.ts:31
+msgid "The messages Hermes sends to your shop, and the ones that failed."
+msgstr "Los mensajes que Hermes envía a su tienda, y los que han fallado."
+
+#: src/layout/navigation.ts:39
+msgid "The name, time zone and contact details of your shop."
+msgstr "El nombre, la zona horaria y los datos de contacto de su tienda."
+
+#: src/components/RequestProblem.tsx:39
+msgid "The page has a problem. Reload it."
+msgstr "La página tiene un problema. Recárguela."
+
+#: src/pages/ActionDialog.tsx:129
+msgid "The panel has a problem. Reload the page."
+msgstr "El panel tiene un problema. Recargue la página."
+
+#: src/pages/ChoosePasswordPage.tsx:95
+msgid "The password wasn’t saved, because Hermes isn’t answering. Try again in a moment."
+msgstr "La contraseña no se ha guardado, porque Hermes no responde. Inténtelo de nuevo en un momento."
+
+#: src/pages/PaymentPage.tsx:43
+msgid "The payment couldn’t be loaded."
+msgstr "No se ha podido cargar el pago."
+
+#: src/lib/status.ts:100
+msgid "The payment didn’t go through."
+msgstr "El pago no se ha completado."
+
+#: src/lib/status.ts:166
+msgid "The payment was cancelled"
+msgstr "El pago se canceló"
+
+#: src/lib/status.ts:93
+msgid "The payment was cancelled before the shopper was charged."
+msgstr "El pago se canceló antes de cobrar al comprador."
+
+#: src/pages/PaymentsPage.tsx:66
+msgid "The payments couldn’t be loaded."
+msgstr "No se han podido cargar los pagos."
+
+#: src/pages/HomePage.tsx:38
+msgid "The payments per hour couldn’t be loaded."
+msgstr "No se han podido cargar los pagos por hora."
+
+#: src/pages/PaymentRoute.tsx:68
+msgid "The route of the payment: {route}."
+msgstr "El recorrido del pago: {route}."
+
+#: src/charts/ApprovalRateChart.tsx:32
+msgid "The share of payments each acquirer approved, day by day. Use the arrow keys to read each day."
+msgstr "Porcentaje de pagos que aprobó cada adquirente, día a día. Use las flechas del teclado para leer cada día."
+
+#: src/lib/status.ts:144
+msgid "The shop created the payment"
+msgstr "La tienda creó el pago"
+
+#: src/lib/status.ts:23
+msgid "The shop created the payment. No card has been used yet."
+msgstr "La tienda ha creado el pago. Todavía no se ha usado ninguna tarjeta."
+
+#: src/lib/status.ts:147
+msgid "The shopper came back, and the bank was asked again"
+msgstr "El comprador volvió y se consultó de nuevo al banco"
+
+#: src/lib/status.ts:168
+msgid "The shopper didn’t confirm in time"
+msgstr "El comprador no confirmó a tiempo"
+
+#: src/lib/status.ts:37
+msgid "The shopper has to confirm the payment with their bank (3D Secure)."
+msgstr "El comprador tiene que confirmar el pago con su banco (3D Secure)."
+
+#: src/pages/PaymentsPage.tsx:131
+msgid "They appear here as soon as your shop creates one through the API."
+msgstr "Aparecerán aquí en cuanto su tienda cree uno a través de la API."
+
+#: src/pages/ChoosePasswordPage.tsx:76
+msgid "This link doesn’t work any more"
+msgstr "Este enlace ya no funciona"
+
+#: src/pages/NotFoundPage.tsx:10
+msgid "This page doesn’t exist"
+msgstr "Esta página no existe"
+
+#: src/components/ErrorBoundary.tsx:16
+msgid "This page stopped working"
+msgstr "Esta página ha dejado de funcionar"
+
+#: src/pages/Timeline.tsx:15
+msgid "This panel"
+msgstr "Este panel"
+
+#: src/pages/PaymentPage.tsx:41
+msgid "This payment doesn’t exist in your shop."
+msgstr "Este pago no existe en su tienda."
+
+#: src/pages/Timeline.tsx:48
+msgid "Timeline"
+msgstr "Historial"
+
+#: src/pages/FilterBar.tsx:149
+msgid "To"
+msgstr "Hasta"
+
+#: src/pages/FilterBar.tsx:274
+msgid "To ({currency})"
+msgstr "Hasta ({currency})"
+
+#: src/pages/FilterBar.tsx:107
+#: src/pages/HomePage.tsx:156
+#: src/pages/HomePage.tsx:165
+msgid "Today"
+msgstr "Hoy"
+
+#: src/components/RequestProblem.tsx:41
+msgid "Too many requests at once. Wait a moment."
+msgstr "Demasiadas peticiones a la vez. Espere un momento."
+
+#: src/components/RequestProblem.tsx:31
+msgid "Try again"
+msgstr "Reintentar"
+
+#: src/pages/FilterBar.tsx:164
+msgid "Until {last}"
+msgstr "Hasta el {last}"
+
+#: src/pages/FilterBar.tsx:226
+msgid "Up to {highest}"
+msgstr "Hasta {highest}"
+
+#: src/pages/ActionDialog.tsx:81
+msgid "Up to {most}. A payment can be refunded once, so the rest can’t be refunded later."
+msgstr "Hasta {most}. Un pago solo se puede reembolsar una vez, así que el resto no se podrá reembolsar después."
+
+#: src/pages/PaymentPage.tsx:178
+msgid "Updated"
+msgstr "Actualizado"
+
+#: src/lib/password.ts:10
+msgid "Use at least {MIN_CHARACTERS} characters."
+msgstr "Use al menos {MIN_CHARACTERS} caracteres."
+
+#: src/pages/HomePage.tsx:146
+msgid "View"
+msgstr "Ver"
+
+#: src/pages/PaymentPage.tsx:57
+msgid "Void"
+msgstr "Anular"
+
+#: src/pages/ActionDialog.tsx:115
+msgid "Void {money}?"
+msgstr "¿Anular {money}?"
+
+#: src/pages/ActionDialog.tsx:117
+msgid "Void payment"
+msgstr "Anular el pago"
+
+#: src/lib/status.ts:68
+msgid "Voided"
+msgstr "Anulado"
+
+#: src/lib/status.ts:61
+msgid "Voiding"
+msgstr "Anulando"
+
+#: src/lib/status.ts:33
+msgid "Waiting for shopper"
+msgstr "Esperando al comprador"
+
+#: src/components/RequestProblem.tsx:21
+#: src/pages/ActionDialog.tsx:134
+#: src/pages/LoginPage.tsx:92
+msgid "Waiting for the backend"
+msgstr "Esperando al backend"
+
+#: src/layout/navigation.ts:31
+#: src/pages/PaymentPage.tsx:210
+msgid "Webhooks"
+msgstr "Webhooks"
+
+#: src/pages/HomePage.tsx:30
+msgid "What needs you right now."
+msgstr "Lo que requiere su atención ahora mismo."
+
+#: src/layout/navigation.ts:23
+msgid "What the bank paid you, matched with your payments."
+msgstr "Lo que le ha pagado el banco, conciliado con sus pagos."
+
+#: src/layout/navigation.ts:21
+msgid "What you have earned, and when the bank will pay it."
+msgstr "Lo que ha ganado, y cuándo se lo pagará el banco."
+
+#: src/layout/navigation.ts:40
+msgid "Who can sign in to this panel."
+msgstr "Quién puede iniciar sesión en este panel."
+
+#: src/pages/ActionDialog.tsx:37
+#: src/pages/FilterBar.tsx:258
+msgid "Write an amount like {example}."
+msgstr "Escriba un importe como {example}."
+
+#: src/pages/ActionDialog.tsx:38
+msgid "You can refund {most} at most."
+msgstr "Puede reembolsar {most} como máximo."
+
+#: src/layout/Topbar.tsx:91
+msgid "Your account"
+msgstr "Su cuenta"
+
+#: src/pages/LoginPage.tsx:49
+msgid "Your session ended. Sign in again."
+msgstr "Su sesión ha terminado. Inicie sesión de nuevo."

@@ -85,7 +85,7 @@ Each of these failures has a test that causes it. Its name is under the failure.
 | Docker Compose | PostgreSQL for development, or the whole project in containers |
 | JUnit 6, Testcontainers, ArchUnit | Tests against a real PostgreSQL, and one that keeps Spring out of the domain classes |
 | Postman | The whole workflow, as requests with checks |
-| React 19, TypeScript, Vite | The frontend, which is still the starter project |
+| React 19, TypeScript, Vite | The panel where a shop sees its payments. Its screens are built, but the backend doesn't serve their data yet |
 
 ## API
 
@@ -161,7 +161,7 @@ Still to build: a second bank to fall back on, a double-entry ledger, reconcilia
 | [`backend/`](backend/src/main/java/com/gateway) | The gateway, with one package for each area: `payment`, `acquirer`, `vault`, `merchant`, `ratelimiter` |
 | [`backend/.../db/migration/`](backend/src/main/resources/db/migration) | The database, from the first table to the last change |
 | [`postman/`](postman/collections) | The Postman collection, its environment and three test shops |
-| [`frontend/`](frontend) | The React starter project |
+| [`frontend/`](frontend) | The merchant panel, and the list of endpoints it needs |
 
 ## About me
 

@@ -1,0 +1,180 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 54px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.card h2 {
+  font-size: var(--text-16);
+}
+
+.card header button {
+  flex: none;
+  font-size: var(--text-12);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 300px;
+  padding: 16px 20px;
+}
+
+.frame {
+  position: relative;
+  min-width: 0;
+}
+
+.frame svg {
+  display: block;
+  border-radius: 4px;
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.crosshair {
+  stroke: var(--ink-3);
+}
+
+.tick {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-2);
+}
+
+.dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.empty {
+  position: absolute;
+  inset: 0 0 26px 40px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+/* The grid lines don't cross the text */
+.empty > div {
+  padding: 6px 16px;
+  background: var(--surface);
+}
+
+.empty > div > * {
+  padding: 0;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  display: grid;
+  gap: 2px;
+  min-width: 130px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: var(--text-12);
+  color: var(--on-navy-2);
+  background: var(--navy-900);
+  pointer-events: none;
+}
+
+.tooltip[data-side='right'] {
+  translate: 14px 0;
+}
+
+.tooltip[data-side='left'] {
+  translate: calc(-100% - 14px) 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.row i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.row strong {
+  font-weight: 600;
+  color: var(--on-navy);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 12px 0 0 40px;
+  font-size: var(--text-12);
+  color: var(--ink-2);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend i[data-line] {
+  width: 16px;
+  height: 3px;
+}
+
+.table {
+  max-height: 268px;
+  overflow: auto;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+.table th {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}

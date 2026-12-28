@@ -1,0 +1,146 @@
+.topbar {
+  position: sticky;
+  z-index: 15;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.menu {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 40px;
+  color: var(--ink-3);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  background: none;
+  text-overflow: ellipsis;
+}
+
+.search:focus-within {
+  color: var(--blue-ink);
+  box-shadow: 0 2px 0 var(--blue);
+}
+
+.search kbd {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font: inherit;
+  font-size: var(--text-12);
+}
+
+.search:focus-within kbd {
+  visibility: hidden;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.account:hover,
+.account[aria-expanded='true'] {
+  background: var(--blue-wash);
+}
+
+.initials {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--on-navy);
+  background: var(--navy-900);
+}
+
+.accountMenu {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 8px;
+  font-size: var(--text-12);
+  color: var(--ink-2);
+}
+
+.accountMenu a,
+.accountMenu button {
+  margin-top: 8px;
+  font-size: var(--text-14);
+  font-weight: 500;
+}
+
+.accountMenu button {
+  margin-top: 2px;
+}
+
+.userName {
+  font-size: var(--text-14);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.signIn {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .topbar {
+    padding: 0 16px;
+  }
+
+  .menu {
+    display: grid;
+  }
+
+  .search kbd {
+    display: none;
+  }
+
+  .search input {
+    font-size: var(--text-16);
+  }
+}

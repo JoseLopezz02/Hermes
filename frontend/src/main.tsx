@@ -1,7 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
+import '@fontsource-variable/inter'
+import './styles/tokens.css'
+import './styles/base.css'
 import App from './App.tsx'
+import { startLocale } from './i18n/choice.ts'
+
+startLocale()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

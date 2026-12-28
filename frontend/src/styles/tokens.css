@@ -1,0 +1,44 @@
+:root {
+  /* The navy of the app icon. Gold appears only in the logo. */
+  --navy-950: #050a22;
+  --navy-900: #0a1233;
+  --navy-line: #232d56;
+  --on-navy: #f3f5fc;
+  --on-navy-2: #b9c3e0;
+  --on-navy-3: #8c98bf;
+
+  --ink: #0f1733;
+  --ink-2: #4a5574;
+  --ink-3: #616c8b;
+  --ground: #f4f6fb;
+  --surface: #fff;
+  --line: #dde2ed;
+  --line-strong: #bcc5d8;
+
+  /* Everything a person can press, and everything still moving */
+  --blue: #2563eb;
+  --blue-ink: #1d4fd0;
+  --blue-wash: #e8effe;
+
+  /* Amber means one thing: this needs you */
+  --amber: #d97706;
+  --amber-ink: #8a4a08;
+  --amber-wash: #fdf0da;
+  --green: #2e7d55;
+  --green-ink: #1f6843;
+  --green-wash: #e5f3eb;
+  --red: #b42318;
+  --red-ink: #a32017;
+  --red-wash: #fdebe9;
+  --neutral: #98a1b7;
+  --neutral-wash: #eaedf4;
+
+  /* José's type scale: page 34, sub 24, section 20, data 16, payment 14, paragraph 12, tag 10 */
+  --text-34: 2.125rem;
+  --text-24: 1.5rem;
+  --text-20: 1.25rem;
+  --text-16: 1rem;
+  --text-14: 0.875rem;
+  --text-12: 0.75rem;
+  --text-10: 0.625rem;
+}

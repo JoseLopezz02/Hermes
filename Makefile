@@ -47,3 +47,16 @@ logs: ## 📜 Show logs for a service (e.g., make logs SERVICE=backend)
 		echo "$(YELLOW)📜 Showing logs for $(SERVICE)...$(RESET)"; \
 		$(DOCKER_COMPOSE) logs -f $(SERVICE); \
 	fi
+
+# --- Translations of the panel (frontend/src/locales/<language>/messages.po) ---
+translations: extract compile ## 🌍 Extract and compile the panel's translations
+
+extract: ## 🔎 Copy new texts from the frontend code to the catalogs (CLEAN=true removes the unused ones)
+	@echo "$(YELLOW)🔎 Extracting the texts of the panel...$(RESET)"
+	@cd frontend && npm run --silent extract -- $(if $(filter true,$(CLEAN)),--clean)
+	@echo "$(GREEN)✅ Extracted. Fill in any empty msgstr in frontend/src/locales/es/messages.po.$(RESET)"
+
+compile: ## 🧩 Compile the catalogs for the panel (fails if a translation is missing)
+	@echo "$(YELLOW)🧩 Compiling the translations...$(RESET)"
+	@cd frontend && npm run --silent compile
+	@echo "$(GREEN)✅ Translations compiled.$(RESET)"

@@ -1,0 +1,78 @@
+.route {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+
+.lanes {
+  position: relative;
+}
+
+.lanes li {
+  position: absolute;
+  font-size: var(--text-12);
+  font-weight: 500;
+  color: var(--ink-3);
+  translate: 0 -50%;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll svg {
+  display: block;
+}
+
+.track {
+  stroke: var(--line);
+}
+
+.line {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.stop {
+  fill: var(--ground);
+  stroke: var(--blue);
+  stroke-width: 2.5;
+}
+
+.status,
+.current {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--ink-2);
+}
+
+.current {
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-3);
+}
+
+.pulse {
+  fill: var(--blue);
+  opacity: 0;
+  animation: pulse 2s ease-out infinite;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}

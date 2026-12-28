@@ -26,7 +26,6 @@ Last updated 2026-12-27. Update this section when a step is finished or a decisi
 - Fixed 2026-12-11: tests start a Redis Testcontainer (`GenericContainer` with `@ServiceConnection(name = "redis")`, no new dependency), so the Redis health check is UP and `healthCheckIsPublic` no longer depends on a dev Redis container.
 - Decided 2026-12-11, after José questioned the plan: design only what the next piece of code needs (rule in `collaboration.md`). The error contract no longer comes before the domain; it is decided with the first endpoint (step 1). The error contract worksheet was deleted at José's request.
 - Decided 2026-12-11: tests are the proof that code works, each written together with the code it checks (see `rules/testing.md`). Fake payments go through the API by hand with `curl` from step 1, and in bulk in the load test (milestone 6). No merchant panel before milestone 2; after it, optionally a read-only list of payments and their status history.
-- Decided 2026-12-11, in a grilling session: José makes a Base44 mockup of a full merchant panel, only to see how the data will look on screen. Nothing is built from it yet: screens get built once their endpoints exist; what the frontend builds (today `rules/frontend.md`: no charts, no ops console) is decided after reviewing the mockup, and José chooses the frontend tech later. The prompts, the 16 decisions and the sample data that waits for his design are in `frontend/design/base44-prompt-pack.md`. Visual direction: #2563eb (LiftSync's blue) as the only brand colour, IBM Plex Sans, Mono and Sans Condensed, light theme, English. The mockup uses his draft `PaymentOrderStatus` plus one sample DECLINED status; step 3 replaces them.
 - Decided 2026-12-11: José moves on to the merchant API now and learns the state machine by building; he asks when a doubt comes up. His step-1 answers (statuses: his `PaymentOrderStatus` enum plus VOID; while waiting for the acquirer: PENDING; after a timeout: FAILED; refunds as payment statuses such as REFUNDING) were reviewed; the open points are listed under step 3.
 - Done 2026-12-11, written by Claude at José's request: merchant authentication.
   - **Header and lookup.** The key travels in `Authorization: Bearer <key>`; the value is the API key itself, not a JWT.
@@ -148,6 +147,16 @@ Last updated 2026-12-27. Update this section when a step is finished or a decisi
   - It has what Hermes does today, where to start reading, the diagram of the statuses, the failure catalogue (12 failures, with 13 tests named), the systems, the API, how to run it and the known limits. When a failure gets its test, add its row; when a limit is fixed, delete it from "Known limits".
   - Checked on a clean clone of the public repo: all 1052 tests pass without a `.env`; the README's commands work as printed; the whole project also runs in containers. Every link and test name exists.
   - Not run: authorize, capture and refund through the app against Redsys's test environment. "Known limits" says so.
+- Done 2026-12-27, written by Claude at José's request: the merchant panel in `frontend/`, from six screens of his Base44 mockup and a round of questions. Login, choose a password, Home (with two charts), Payments and the payment detail with capture, void and refund.
+  - Nothing behind it exists: it needs 15 endpoints under `/api/dashboard`, listed in `frontend/README.md`. The paths and shapes are Claude's proposal. José builds the backend side, and it needs its own filter chain with a session (`security.md`).
+  - Decided by José: the brand is Hermes with `#2563eb`, the font is Inter with his sizes, charts are allowed, no sample data, no "outcome unknown", no simulator or demo shop, and the pages without a screen stay in the menu as "Not implemented yet".
+  - Decided by José: a merchant signs in with email and password, and chooses the password the first time through a link in an email. Neither the link nor the session exists in the backend, and `merchant_account` has no name, role or time zone for them.
+  - Fields the panel shows and the backend doesn't save yet (José adds them later): merchant reference, card brand, last 4 digits, expiry, country and funding, customer email and country, authorization code, who triggered each event, and the technical steps.
+  - Tried in a browser against a throwaway server that implements the contract, never against the real backend: 55 checks of behaviour, and the contrast of the text. 10 tests in `npm test`.
+
+- Done 2026-12-28, written by Claude at José's request: the panel in English and Spanish, with Lingui 6.13.0 (the tool of LiftSync), one profile per language and `make extract`, `make compile` and `make translations`. How it works: "Translations" in `rules/frontend.md`.
+  - Every request of the panel sends `Accept-Language: en` or `es`. Texts that come from the backend (names, technical steps) are shown as they arrive.
+  - The Spanish was written by Claude, and José hasn't reviewed it.
 
 **Next steps, in order.** Roadmap proposed by Claude on 2026-12-12 at José's request. José confirmed the same day that payments (step 1) come next; he hasn't commented on the order of the rest. Later that day he asked whether 3D Secure or fraud comes next. The answer was step 2: both need a card and an authorize call, and neither exists yet. Each step is a thin slice through every layer (domain, use case, database, controller) and ends with its tests and a `curl` with a test merchant inserted by hand. José writes the core parts (see `collaboration.md`); you explain and review.
 
@@ -306,7 +315,6 @@ Maths after 6:
 - A second rate limit, per IP, for requests with a missing or unknown key: the limit per merchant can't see them (`rules/security.md`). Recommended: decide it after the first load test. If it is built, `IpAddressUtil` already reads the client's IP.
 - A license. The GitHub repo is public without one, so nobody else may legally reuse the code (recommended: MIT). The name is settled: José renamed the repo to Hermes (`JoseLopezz02/Hermes`; the old `PaymentGateway` URL redirects).
 - Unexpected errors leave no trace (found 2026-12-27): the call to `systemLogService.error` in `GlobalExceptionHandler.unexpectedError` is commented out ("temporary commented"). A `PUT` on `/api/v1/payment` answered 500 with no log line and no `system_log` row. Recommended: turn it on again.
-- The frontend doesn't build (found 2026-12-27 on a clean clone): `App.tsx` still imports `hero.png`, `react.svg` and `vite.svg`, which `9e69b1c` deleted.
 - A package cycle (found 2026-12-19): `acquirer`, `config`, `exception`, `merchant`, `payment` and `util` form one cycle through their imports. José hasn't decided which edges to cut.
   - Maths (topic 2, moved from step 3 on 2026-12-22): The packages form a directed graph through their imports, and today `acquirer`, `config`, `exception`, `merchant`, `payment` and `util` are one strongly connected component: each reaches all the others (checked 2026-12-19 with a scratch Tarjan run; for example `util` → `config` through `CardValidationUtil` and `IpAddressUtil`. Read DPV 3.4 (Strongly connected components); on paper, draw the graph from the imports and find the component by hand; then decide which edges to cut (Open decisions). ArchUnit 1.5.1's jar includes Tarjan's and Johnson's algorithms, and `slices().matching("com.gateway.(*)..").should().beFreeOfCycles()` keeps it fixed once the cycle is gone.
 
@@ -439,6 +447,8 @@ Docker must be running for the app and for the tests. Maven needs JDK 25: in a t
 | Frontend dev server | `cd frontend && npm run dev` |
 | Frontend build (includes the type check) | `cd frontend && npm run build` |
 | Frontend lint | `cd frontend && npm run lint` |
+| Frontend tests | `cd frontend && npm test` |
+| Translations of the panel | `make extract`, fill in `frontend/src/locales/es/messages.po`, then `make compile` |
 
 ## Scope
 

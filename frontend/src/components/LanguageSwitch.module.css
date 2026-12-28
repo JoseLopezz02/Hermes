@@ -1,0 +1,42 @@
+.switch {
+  display: flex;
+  gap: 4px;
+  font-size: var(--text-12);
+  color: var(--ink-2);
+}
+
+.switch button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  font-weight: 500;
+  background: none;
+  cursor: pointer;
+}
+
+.switch button:hover {
+  color: var(--ink);
+}
+
+.switch button[aria-pressed='true'] {
+  color: var(--blue-ink);
+  background: var(--blue-wash);
+}
+
+.switch[data-on-navy] {
+  color: var(--on-navy-3);
+}
+
+.switch[data-on-navy] button:hover {
+  color: var(--on-navy);
+}
+
+.switch[data-on-navy] button[aria-pressed='true'] {
+  color: #fff;
+  background: rgb(255 255 255 / 11%);
+}
+
+.switch[data-on-navy] button:focus-visible {
+  outline-color: #8fb0ff;
+}
